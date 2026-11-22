@@ -3,6 +3,7 @@ import {
   jsonb,
   pgSchema,
   serial,
+  text,
   timestamp,
   varchar,
 } from 'drizzle-orm/pg-core';
@@ -94,8 +95,17 @@ export const creditPurchases = creditsSchema.table('credit_purchases', {
     .default('AWAITING_PAYMENT')
     .notNull(),
   totalCents: integer('total_cents').notNull(),
-  providerPaymentId: varchar('provider_payment_id', { length: 180 }),
+  paymentMethod: varchar('payment_method', { length: 30 }),
+  providerPaymentId: varchar('provider_payment_id', { length: 180 }).unique(),
+  pixCopyPaste: varchar('pix_copy_paste', { length: 512 }),
+  pixQrCodeBase64: text('pix_qr_code_base64'),
+  checkoutUrl: varchar('checkout_url', { length: 2048 }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  paidAt: timestamp('paid_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
     .defaultNow()
     .notNull(),
 });

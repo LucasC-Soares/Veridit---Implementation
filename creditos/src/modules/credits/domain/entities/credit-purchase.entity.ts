@@ -1,3 +1,10 @@
+export const PURCHASE_STATUS = {
+  AWAITING_PAYMENT: 'AWAITING_PAYMENT',
+  PAID: 'PAID',
+  EXPIRED: 'EXPIRED',
+  CANCELED: 'CANCELED',
+} as const;
+
 export class CreditPurchase {
   private constructor(
     public readonly id: number,
