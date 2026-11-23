@@ -17,6 +17,8 @@ import {
 import { SandboxPaymentProvider } from './infrastructure/payment/sandbox-payment.provider';
 import { MercadoPagoPaymentProvider } from './infrastructure/payment/mercado-pago-payment.provider';
 import { ObservabilityService } from '../../shared/infrastructure/observability/observability.service';
+import { AUDIT_TRAIL } from './domain/audit-trail.port';
+import { AuditTrailRepositoryImpl } from './infrastructure/repositories/audit-trail.repository.impl';
 
 function selectPaymentProvider(
   config: ConfigService,
@@ -50,6 +52,7 @@ function selectPaymentProvider(
     AccessTokenGuard,
     CreditsService,
     { provide: CREDITS_REPOSITORY, useClass: CreditsRepositoryImpl },
+    { provide: AUDIT_TRAIL, useClass: AuditTrailRepositoryImpl },
     SandboxPaymentProvider,
     {
       provide: PAYMENT_PROVIDER,

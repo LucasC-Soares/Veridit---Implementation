@@ -8,7 +8,7 @@ import {
   randomBytes,
 } from 'node:crypto';
 import { DATABASE } from '../../../../database/database.module';
-import { Database } from '../../../../database/database.types';
+import { Database, Transaction } from '../../../../database/database.types';
 import {
   creditLedger,
   creditPackages,
@@ -28,6 +28,13 @@ import {
   PaymentCharge,
   PaymentMethod,
 } from '../../domain/payment-provider.port';
+import { AUDIT_TRAIL, AuditTrail } from '../../domain/audit-trail.port';
+
+const PURCHASE_AUDIT = {
+  ENTITY_TYPE: 'credit_purchase',
+  CREATED: 'credits.purchase.created',
+  PAYMENT_STARTED: 'credits.payment.started',
+} as const;
 
 @Injectable()
 export class CreditsRepositoryImpl implements CreditsRepository {
@@ -37,7 +44,10 @@ export class CreditsRepositoryImpl implements CreditsRepository {
       throw new Error('CPF_ENCRYPTION_KEY não configurada.');
     })();
 
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    @Inject(AUDIT_TRAIL) private readonly auditTrail: AuditTrail<Transaction>,
+  ) {}
 
   async listPackages(): Promise<CreditPackage[]> {
     const rows = await this.db
@@ -66,29 +76,38 @@ export class CreditsRepositoryImpl implements CreditsRepository {
   }
 
   async createPurchase(data: CreatePurchaseData): Promise<CreditPurchase> {
-    const [row] = await this.db
-      .insert(creditPurchases)
-      .values({
-        userId: data.userId,
-        packageId: data.packageId,
-        fullName: data.fullName,
-        email: data.email.toLowerCase(),
-        phone: data.phone,
-        cpfCiphertext: this.encrypt(data.cpf),
-        cpfBlindIndex: createHmac('sha256', this.cpfSecret)
-          .update(data.cpf)
-          .digest('hex'),
-        postalCode: data.postalCode,
-        address: data.address,
-        number: data.number,
-        complement: data.complement,
-        neighborhood: data.neighborhood,
-        city: data.city,
-        state: data.state.toUpperCase(),
-        totalCents: data.totalCents,
-      })
-      .returning();
-    return CreditPurchase.create(row);
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(creditPurchases)
+        .values({
+          userId: data.userId,
+          packageId: data.packageId,
+          fullName: data.fullName,
+          email: data.email.toLowerCase(),
+          phone: data.phone,
+          cpfCiphertext: this.encrypt(data.cpf),
+          cpfBlindIndex: createHmac('sha256', this.cpfSecret)
+            .update(data.cpf)
+            .digest('hex'),
+          postalCode: data.postalCode,
+          address: data.address,
+          number: data.number,
+          complement: data.complement,
+          neighborhood: data.neighborhood,
+          city: data.city,
+          state: data.state.toUpperCase(),
+          totalCents: data.totalCents,
+        })
+        .returning();
+      await this.auditTrail.record(tx, {
+        userId: row.userId,
+        action: PURCHASE_AUDIT.CREATED,
+        entityType: PURCHASE_AUDIT.ENTITY_TYPE,
+        entityId: String(row.id),
+        correlationId: this.newCorrelationId(),
+      });
+      return CreditPurchase.create(row);
+    });
   }
 
   async findUserPurchasePayment(
@@ -129,25 +148,40 @@ export class CreditsRepositoryImpl implements CreditsRepository {
     method: PaymentMethod,
     charge: PaymentCharge,
   ): Promise<boolean> {
-    const updatedRows = await this.db
-      .update(creditPurchases)
-      .set({
-        paymentMethod: method,
-        providerPaymentId: charge.providerPaymentId,
-        pixCopyPaste: charge.pixCopyPaste,
-        pixQrCodeBase64: charge.pixQrCodeBase64,
-        checkoutUrl: charge.checkoutUrl,
-        expiresAt: charge.expiresAt,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(creditPurchases.id, purchaseId),
-          eq(creditPurchases.status, PURCHASE_STATUS.AWAITING_PAYMENT),
-        ),
-      )
-      .returning({ id: creditPurchases.id });
-    return updatedRows.length > 0;
+    return this.db.transaction(async (tx) => {
+      const [updatedPurchase] = await tx
+        .update(creditPurchases)
+        .set({
+          paymentMethod: method,
+          providerPaymentId: charge.providerPaymentId,
+          pixCopyPaste: charge.pixCopyPaste,
+          pixQrCodeBase64: charge.pixQrCodeBase64,
+          checkoutUrl: charge.checkoutUrl,
+          expiresAt: charge.expiresAt,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(creditPurchases.id, purchaseId),
+            eq(creditPurchases.status, PURCHASE_STATUS.AWAITING_PAYMENT),
+          ),
+        )
+        .returning({ id: creditPurchases.id, userId: creditPurchases.userId });
+      if (!updatedPurchase) return false;
+
+      await this.auditTrail.record(tx, {
+        userId: updatedPurchase.userId,
+        action: PURCHASE_AUDIT.PAYMENT_STARTED,
+        entityType: PURCHASE_AUDIT.ENTITY_TYPE,
+        entityId: String(updatedPurchase.id),
+        correlationId: this.newCorrelationId(),
+      });
+      return true;
+    });
+  }
+
+  private newCorrelationId(): string {
+    return randomBytes(16).toString('hex');
   }
 
   private async sumCreditsOfPurchase(purchaseId: number): Promise<number> {
