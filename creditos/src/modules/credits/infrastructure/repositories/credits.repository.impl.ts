@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import {
   createCipheriv,
   createHash,
@@ -15,11 +15,19 @@ import {
   creditPurchases,
 } from '../../../../database/schema';
 import { CreditPackage } from '../../domain/entities/credit-package.entity';
-import { CreditPurchase } from '../../domain/entities/credit-purchase.entity';
+import {
+  CreditPurchase,
+  PURCHASE_STATUS,
+} from '../../domain/entities/credit-purchase.entity';
 import {
   CreatePurchaseData,
+  CreditPurchasePayment,
   CreditsRepository,
 } from '../../domain/repositories/credits.repository';
+import {
+  PaymentCharge,
+  PaymentMethod,
+} from '../../domain/payment-provider.port';
 
 @Injectable()
 export class CreditsRepositoryImpl implements CreditsRepository {
@@ -81,6 +89,75 @@ export class CreditsRepositoryImpl implements CreditsRepository {
       })
       .returning();
     return CreditPurchase.create(row);
+  }
+
+  async findUserPurchasePayment(
+    purchaseId: number,
+    userId: number,
+  ): Promise<CreditPurchasePayment | null> {
+    const [row] = await this.db
+      .select()
+      .from(creditPurchases)
+      .where(
+        and(
+          eq(creditPurchases.id, purchaseId),
+          eq(creditPurchases.userId, userId),
+        ),
+      );
+    if (!row) return null;
+
+    const isPaid = row.status === PURCHASE_STATUS.PAID;
+    return {
+      id: row.id,
+      packageId: row.packageId,
+      totalCents: row.totalCents,
+      status: row.status,
+      createdAt: row.createdAt,
+      paymentMethod: row.paymentMethod,
+      providerPaymentId: row.providerPaymentId,
+      pixCopyPaste: row.pixCopyPaste,
+      pixQrCodeBase64: row.pixQrCodeBase64,
+      checkoutUrl: row.checkoutUrl,
+      expiresAt: row.expiresAt,
+      paidAt: row.paidAt,
+      grantedCredits: isPaid ? await this.sumCreditsOfPurchase(row.id) : null,
+    };
+  }
+
+  async saveChargeOfAwaitingPurchase(
+    purchaseId: number,
+    method: PaymentMethod,
+    charge: PaymentCharge,
+  ): Promise<boolean> {
+    const updatedRows = await this.db
+      .update(creditPurchases)
+      .set({
+        paymentMethod: method,
+        providerPaymentId: charge.providerPaymentId,
+        pixCopyPaste: charge.pixCopyPaste,
+        pixQrCodeBase64: charge.pixQrCodeBase64,
+        checkoutUrl: charge.checkoutUrl,
+        expiresAt: charge.expiresAt,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(creditPurchases.id, purchaseId),
+          eq(creditPurchases.status, PURCHASE_STATUS.AWAITING_PAYMENT),
+        ),
+      )
+      .returning({ id: creditPurchases.id });
+    return updatedRows.length > 0;
+  }
+
+  private async sumCreditsOfPurchase(purchaseId: number): Promise<number> {
+    const [row] = await this.db
+      .select({
+        credits: sql<string>`coalesce(sum(${creditLedger.amount}), 0)`,
+      })
+      .from(creditLedger)
+      .where(eq(creditLedger.purchaseId, purchaseId));
+    return Number(row?.credits ?? 0);
   }
 
   private encrypt(value: string): string {

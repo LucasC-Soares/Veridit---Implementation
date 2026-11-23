@@ -126,6 +126,7 @@ const server = http.createServer(async (request, response) => {
   }
   const requiresAuthentication =
     (path === '/credits/balance') ||
+    path.startsWith('/credits/purchases/') ||
     (path.startsWith('/credits') && request.method !== 'GET') ||
     path.startsWith('/captures') ||
     path.startsWith('/media');

@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
   IsEmail,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -10,6 +11,10 @@ import {
   Matches,
 } from 'class-validator';
 import { ApiResponse } from '../../../../shared/types';
+import {
+  PAYMENT_METHOD,
+  PaymentMethod,
+} from '../../domain/payment-provider.port';
 
 export class PurchaseCreditsDto {
   @ApiProperty({ example: 1 })
@@ -29,6 +34,12 @@ export class PurchaseCreditsDto {
   @IsString() @Length(2, 2) state!: string;
 }
 
+export class StartPurchasePaymentDto {
+  @ApiProperty({ example: PAYMENT_METHOD.PIX, enum: PAYMENT_METHOD })
+  @IsIn(Object.values(PAYMENT_METHOD))
+  method!: PaymentMethod;
+}
+
 export type CreditPackageResponseData = {
   id: number;
   name: string;
@@ -45,8 +56,26 @@ export type CreditPurchaseResponseData = {
   createdAt: Date;
 };
 
+export type CreditPurchasePaymentResponseData = {
+  id: number;
+  packageId: number;
+  totalCents: number;
+  status: string;
+  createdAt: Date;
+  paymentMethod: string | null;
+  providerPaymentId: string | null;
+  pixCopyPaste: string | null;
+  pixQrCodeBase64: string | null;
+  checkoutUrl: string | null;
+  expiresAt: Date | null;
+  paidAt: Date | null;
+  grantedCredits: number | null;
+};
+
 export type ListCreditPackagesResponseDto = ApiResponse<
   CreditPackageResponseData[]
 >;
 export type CreateCreditPurchaseResponseDto =
   ApiResponse<CreditPurchaseResponseData | null>;
+export type CreditPurchasePaymentResponseDto =
+  ApiResponse<CreditPurchasePaymentResponseData>;
