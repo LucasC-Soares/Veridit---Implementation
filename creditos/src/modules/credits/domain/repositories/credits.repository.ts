@@ -51,4 +51,5 @@ export interface CreditsRepository {
     method: PaymentMethod,
     charge: PaymentCharge,
   ): Promise<boolean>;
+  confirmAwaitingPurchasePayment(providerPaymentId: string): Promise<boolean>;
 }

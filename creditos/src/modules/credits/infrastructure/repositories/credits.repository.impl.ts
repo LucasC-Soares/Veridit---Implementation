@@ -13,6 +13,7 @@ import {
   creditLedger,
   creditPackages,
   creditPurchases,
+  outboxMessages,
 } from '../../../../database/schema';
 import { CreditPackage } from '../../domain/entities/credit-package.entity';
 import {
@@ -34,6 +35,17 @@ const PURCHASE_AUDIT = {
   ENTITY_TYPE: 'credit_purchase',
   CREATED: 'credits.purchase.created',
   PAYMENT_STARTED: 'credits.payment.started',
+  PAID: 'credits.purchase.paid',
+} as const;
+
+const LEDGER_ENTRY_TYPE = {
+  PURCHASE_CREDIT: 'PURCHASE_CREDIT',
+} as const;
+
+const PAYMENT_IDEMPOTENCY_KEY_PREFIX = 'payment:';
+
+const OUTBOX_TOPIC = {
+  PAYMENT_CONFIRMED: 'email.payment-confirmed',
 } as const;
 
 @Injectable()
@@ -175,6 +187,63 @@ export class CreditsRepositoryImpl implements CreditsRepository {
         entityType: PURCHASE_AUDIT.ENTITY_TYPE,
         entityId: String(updatedPurchase.id),
         correlationId: this.newCorrelationId(),
+      });
+      return true;
+    });
+  }
+
+  async confirmAwaitingPurchasePayment(
+    providerPaymentId: string,
+  ): Promise<boolean> {
+    const paidAt = new Date();
+    return this.db.transaction(async (tx) => {
+      const [paidPurchase] = await tx
+        .update(creditPurchases)
+        .set({
+          status: PURCHASE_STATUS.PAID,
+          paidAt,
+          updatedAt: paidAt,
+        })
+        .where(
+          and(
+            eq(creditPurchases.providerPaymentId, providerPaymentId),
+            eq(creditPurchases.status, PURCHASE_STATUS.AWAITING_PAYMENT),
+          ),
+        )
+        .returning();
+      if (!paidPurchase) return false;
+
+      const [purchasedPackage] = await tx
+        .select()
+        .from(creditPackages)
+        .where(eq(creditPackages.id, paidPurchase.packageId));
+      const correlationId = this.newCorrelationId();
+
+      await tx.insert(creditLedger).values({
+        userId: paidPurchase.userId,
+        purchaseId: paidPurchase.id,
+        amount: purchasedPackage.credits,
+        entryType: LEDGER_ENTRY_TYPE.PURCHASE_CREDIT,
+        idempotencyKey: `${PAYMENT_IDEMPOTENCY_KEY_PREFIX}${providerPaymentId}`,
+      });
+      await this.auditTrail.record(tx, {
+        userId: paidPurchase.userId,
+        action: PURCHASE_AUDIT.PAID,
+        entityType: PURCHASE_AUDIT.ENTITY_TYPE,
+        entityId: String(paidPurchase.id),
+        correlationId,
+      });
+      await tx.insert(outboxMessages).values({
+        topic: OUTBOX_TOPIC.PAYMENT_CONFIRMED,
+        payload: {
+          fullName: paidPurchase.fullName,
+          email: paidPurchase.email,
+          packageName: purchasedPackage.name,
+          credits: purchasedPackage.credits,
+          totalCents: paidPurchase.totalCents,
+          paidAt: paidAt.toISOString(),
+        },
+        correlationId,
       });
       return true;
     });

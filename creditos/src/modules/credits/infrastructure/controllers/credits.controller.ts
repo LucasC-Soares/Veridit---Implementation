@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseIntPipe,
   Post,
@@ -22,6 +24,7 @@ import { CreateCreditPurchaseUseCase } from '../../application/use-cases/create-
 import { GetCreditBalanceUseCase } from '../../application/use-cases/get-credit-balance.use-case';
 import { StartPurchasePaymentUseCase } from '../../application/use-cases/start-purchase-payment.use-case';
 import { GetCreditPurchaseUseCase } from '../../application/use-cases/get-credit-purchase.use-case';
+import { ApproveSandboxPaymentUseCase } from '../../application/use-cases/approve-sandbox-payment.use-case';
 
 @ApiTags('Créditos')
 @Controller('credits')
@@ -32,6 +35,7 @@ export class CreditsController {
     private readonly getCreditBalanceUseCase: GetCreditBalanceUseCase,
     private readonly startPurchasePaymentUseCase: StartPurchasePaymentUseCase,
     private readonly getCreditPurchaseUseCase: GetCreditPurchaseUseCase,
+    private readonly approveSandboxPaymentUseCase: ApproveSandboxPaymentUseCase,
   ) {}
 
   @Get('packages')
@@ -71,5 +75,15 @@ export class CreditsController {
     @Param('id', ParseIntPipe) purchaseId: number,
   ) {
     return this.getCreditPurchaseUseCase.execute(user.id, purchaseId);
+  }
+
+  @Post('purchases/:id/sandbox-approval')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(AccessTokenGuard)
+  approveSandboxPayment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) purchaseId: number,
+  ) {
+    return this.approveSandboxPaymentUseCase.execute(user.id, purchaseId);
   }
 }

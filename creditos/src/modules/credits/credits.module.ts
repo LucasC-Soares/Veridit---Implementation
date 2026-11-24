@@ -2,12 +2,20 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AccessTokenGuard } from '../access/infrastructure/guards/access-token.guard';
 import { CreditsController } from './infrastructure/controllers/credits.controller';
+import { PaymentWebhookController } from './infrastructure/controllers/payment-webhook.controller';
 import { CreditsService } from './application/services/credits.service';
+import { PaymentConfirmationService } from './application/services/payment-confirmation.service';
 import { ListCreditPackagesUseCase } from './application/use-cases/list-credit-packages.use-case';
 import { CreateCreditPurchaseUseCase } from './application/use-cases/create-credit-purchase.use-case';
 import { GetCreditBalanceUseCase } from './application/use-cases/get-credit-balance.use-case';
 import { StartPurchasePaymentUseCase } from './application/use-cases/start-purchase-payment.use-case';
 import { GetCreditPurchaseUseCase } from './application/use-cases/get-credit-purchase.use-case';
+import { HandlePaymentNotificationUseCase } from './application/use-cases/handle-payment-notification.use-case';
+import {
+  ApproveSandboxPaymentUseCase,
+  SANDBOX_PAYMENT_APPROVAL,
+  SandboxPaymentApproval,
+} from './application/use-cases/approve-sandbox-payment.use-case';
 import { CREDITS_REPOSITORY } from './domain/repositories/credits.repository';
 import { CreditsRepositoryImpl } from './infrastructure/repositories/credits.repository.impl';
 import {
@@ -46,11 +54,21 @@ function selectPaymentProvider(
   });
 }
 
+function selectSandboxPaymentApproval(
+  activePaymentProvider: PaymentProvider,
+  sandboxPaymentProvider: SandboxPaymentProvider,
+): SandboxPaymentApproval | null {
+  const isSandboxActive = activePaymentProvider === sandboxPaymentProvider;
+  if (!isSandboxActive) return null;
+  return sandboxPaymentProvider;
+}
+
 @Module({
-  controllers: [CreditsController],
+  controllers: [CreditsController, PaymentWebhookController],
   providers: [
     AccessTokenGuard,
     CreditsService,
+    PaymentConfirmationService,
     { provide: CREDITS_REPOSITORY, useClass: CreditsRepositoryImpl },
     { provide: AUDIT_TRAIL, useClass: AuditTrailRepositoryImpl },
     SandboxPaymentProvider,
@@ -59,11 +77,18 @@ function selectPaymentProvider(
       inject: [ConfigService, ObservabilityService, SandboxPaymentProvider],
       useFactory: selectPaymentProvider,
     },
+    {
+      provide: SANDBOX_PAYMENT_APPROVAL,
+      inject: [PAYMENT_PROVIDER, SandboxPaymentProvider],
+      useFactory: selectSandboxPaymentApproval,
+    },
     ListCreditPackagesUseCase,
     CreateCreditPurchaseUseCase,
     GetCreditBalanceUseCase,
     StartPurchasePaymentUseCase,
     GetCreditPurchaseUseCase,
+    HandlePaymentNotificationUseCase,
+    ApproveSandboxPaymentUseCase,
   ],
 })
 export class CreditsModule {}

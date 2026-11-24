@@ -124,10 +124,11 @@ const server = http.createServer(async (request, response) => {
     response.end(JSON.stringify({ statusCode: 404, message: 'Route not found' }));
     return;
   }
+  const isPaymentWebhook = path.startsWith('/credits/webhooks/');
   const requiresAuthentication =
     (path === '/credits/balance') ||
     path.startsWith('/credits/purchases/') ||
-    (path.startsWith('/credits') && request.method !== 'GET') ||
+    (path.startsWith('/credits') && request.method !== 'GET' && !isPaymentWebhook) ||
     path.startsWith('/captures') ||
     path.startsWith('/media');
   const user = requiresAuthentication ? authenticate(request) : null;
