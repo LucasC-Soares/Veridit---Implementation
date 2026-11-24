@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, lte, sql } from 'drizzle-orm';
 import {
   createCipheriv,
   createHash,
@@ -247,6 +247,35 @@ export class CreditsRepositoryImpl implements CreditsRepository {
       });
       return true;
     });
+  }
+
+  async listAwaitingProviderPaymentIds(): Promise<string[]> {
+    const awaitingPurchases = await this.db
+      .select({ providerPaymentId: creditPurchases.providerPaymentId })
+      .from(creditPurchases)
+      .where(
+        and(
+          eq(creditPurchases.status, PURCHASE_STATUS.AWAITING_PAYMENT),
+          isNotNull(creditPurchases.providerPaymentId),
+        ),
+      );
+    return awaitingPurchases.flatMap(({ providerPaymentId }) =>
+      providerPaymentId ? [providerPaymentId] : [],
+    );
+  }
+
+  async expireOverdueAwaitingPurchases(now: Date): Promise<number> {
+    const expiredPurchases = await this.db
+      .update(creditPurchases)
+      .set({ status: PURCHASE_STATUS.EXPIRED, updatedAt: now })
+      .where(
+        and(
+          eq(creditPurchases.status, PURCHASE_STATUS.AWAITING_PAYMENT),
+          lte(creditPurchases.expiresAt, now),
+        ),
+      )
+      .returning({ id: creditPurchases.id });
+    return expiredPurchases.length;
   }
 
   private newCorrelationId(): string {

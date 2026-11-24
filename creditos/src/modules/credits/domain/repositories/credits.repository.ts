@@ -52,4 +52,6 @@ export interface CreditsRepository {
     charge: PaymentCharge,
   ): Promise<boolean>;
   confirmAwaitingPurchasePayment(providerPaymentId: string): Promise<boolean>;
+  listAwaitingProviderPaymentIds(): Promise<string[]>;
+  expireOverdueAwaitingPurchases(now: Date): Promise<number>;
 }

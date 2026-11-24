@@ -5,6 +5,7 @@ import { CreditsController } from './infrastructure/controllers/credits.controll
 import { PaymentWebhookController } from './infrastructure/controllers/payment-webhook.controller';
 import { CreditsService } from './application/services/credits.service';
 import { PaymentConfirmationService } from './application/services/payment-confirmation.service';
+import { PaymentReconciliationJob } from './application/services/payment-reconciliation.job';
 import { ListCreditPackagesUseCase } from './application/use-cases/list-credit-packages.use-case';
 import { CreateCreditPurchaseUseCase } from './application/use-cases/create-credit-purchase.use-case';
 import { GetCreditBalanceUseCase } from './application/use-cases/get-credit-balance.use-case';
@@ -69,6 +70,7 @@ function selectSandboxPaymentApproval(
     AccessTokenGuard,
     CreditsService,
     PaymentConfirmationService,
+    PaymentReconciliationJob,
     { provide: CREDITS_REPOSITORY, useClass: CreditsRepositoryImpl },
     { provide: AUDIT_TRAIL, useClass: AuditTrailRepositoryImpl },
     SandboxPaymentProvider,
