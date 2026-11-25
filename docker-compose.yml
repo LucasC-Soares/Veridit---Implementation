@@ -160,10 +160,13 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-production}
       PORT: 3001
+      DATABASE_URL: postgres://veridit:veridit@postgres:5432/veridit
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-veridit}:${RABBITMQ_PASSWORD:-veridit}@rabbitmq:5672
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
     depends_on:
+      postgres:
+        condition: service_healthy
       rabbitmq:
         condition: service_started
       mailpit:

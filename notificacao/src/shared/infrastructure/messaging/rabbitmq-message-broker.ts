@@ -1,17 +1,18 @@
 import { Injectable } from '@nestjs/common';
-import amqp, { Channel, ChannelModel } from 'amqplib';
+import amqp, { ChannelModel, ConfirmChannel } from 'amqplib';
 import { MessageBroker, MessageEnvelope } from './message-broker.port';
+
+const EVENTS_EXCHANGE = 'veridit.events';
 
 @Injectable()
 export class RabbitMqMessageBroker implements MessageBroker {
   private connection?: ChannelModel;
-  private channel?: Channel;
+  private channel?: ConfirmChannel;
 
   async publish<TPayload>(message: MessageEnvelope<TPayload>): Promise<void> {
     const channel = await this.getChannel();
-    await channel.assertExchange('veridit.events', 'topic', { durable: true });
     channel.publish(
-      'veridit.events',
+      EVENTS_EXCHANGE,
       message.topic,
       Buffer.from(JSON.stringify(message)),
       {
@@ -20,6 +21,7 @@ export class RabbitMqMessageBroker implements MessageBroker {
         correlationId: message.correlationId,
       },
     );
+    await channel.waitForConfirms();
   }
 
   async subscribe<TPayload>(
@@ -27,12 +29,11 @@ export class RabbitMqMessageBroker implements MessageBroker {
     handler: (message: MessageEnvelope<TPayload>) => Promise<void>,
   ): Promise<void> {
     const channel = await this.getChannel();
-    await channel.assertExchange('veridit.events', 'topic', { durable: true });
     const queue = await channel.assertQueue(`veridit.${topic}`, {
       durable: true,
       deadLetterExchange: 'veridit.dlx',
     });
-    await channel.bindQueue(queue.queue, 'veridit.events', topic);
+    await channel.bindQueue(queue.queue, EVENTS_EXCHANGE, topic);
     await channel.consume(queue.queue, (raw) => {
       if (!raw) return;
       void handler(
@@ -47,13 +48,26 @@ export class RabbitMqMessageBroker implements MessageBroker {
     });
   }
 
-  private async getChannel(): Promise<Channel> {
+  private async getChannel(): Promise<ConfirmChannel> {
     if (this.channel) return this.channel;
     const url = process.env.RABBITMQ_URL;
     if (!url) throw new Error('RABBITMQ_URL não configurada.');
     const connection = await amqp.connect(url);
+    connection.on('error', () => {
+      this.forgetClosedConnection();
+    });
+    connection.on('close', () => {
+      this.forgetClosedConnection();
+    });
     this.connection = connection;
-    this.channel = await connection.createChannel();
+    const channel = await connection.createConfirmChannel();
+    await channel.assertExchange(EVENTS_EXCHANGE, 'topic', { durable: true });
+    this.channel = channel;
     return this.channel;
+  }
+
+  private forgetClosedConnection(): void {
+    this.connection = undefined;
+    this.channel = undefined;
   }
 }
