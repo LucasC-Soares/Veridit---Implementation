@@ -9,7 +9,11 @@ import { EMAIL_DELIVERIES_REPOSITORY } from './domain/email-deliveries.repositor
 import { EmailDeliveriesRepositoryImpl } from './infrastructure/email-deliveries.repository.impl';
 import { EMAIL_TEMPLATES } from './domain/email-template.port';
 import { PaymentConfirmedTemplate } from './infrastructure/templates/payment-confirmed.template';
-import { EmailConsumer } from './application/email-consumer.service';
+import {
+  EMAIL_RETRY_POLICY,
+  EmailConsumer,
+} from './application/email-consumer.service';
+import { EmailRetryTopology } from './infrastructure/email-retry.topology';
 
 @Global()
 @Module({
@@ -29,6 +33,7 @@ import { EmailConsumer } from './application/email-consumer.service';
         return [new PaymentConfirmedTemplate(platformUrl)];
       },
     },
+    { provide: EMAIL_RETRY_POLICY, useClass: EmailRetryTopology },
     EmailConsumer,
   ],
   exports: [MAILER],

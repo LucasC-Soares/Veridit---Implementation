@@ -3,6 +3,7 @@ import {
   MESSAGE_BROKER,
   MessageBroker,
   MessageEnvelope,
+  MessageRetryPolicy,
 } from '../../../shared/infrastructure/messaging/message-broker.port';
 import { ObservabilityService } from '../../../shared/infrastructure/observability/observability.service';
 import {
@@ -14,6 +15,7 @@ import { MAILER, Mailer } from '../domain/mailer.port';
 
 export const EMAIL_QUEUE = 'notification.email';
 export const EMAIL_TOPIC_PATTERN = 'email.*';
+export const EMAIL_RETRY_POLICY = Symbol('EMAIL_RETRY_POLICY');
 
 @Injectable()
 export class EmailConsumer implements OnApplicationBootstrap {
@@ -23,12 +25,18 @@ export class EmailConsumer implements OnApplicationBootstrap {
     @Inject(EMAIL_DELIVERIES_REPOSITORY)
     private readonly deliveries: EmailDeliveriesRepository,
     @Inject(EMAIL_TEMPLATES) private readonly templates: EmailTemplate[],
+    @Inject(EMAIL_RETRY_POLICY)
+    private readonly retryPolicy: MessageRetryPolicy,
     private readonly observability: ObservabilityService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
     await this.broker.subscribe(
-      { queue: EMAIL_QUEUE, topicPattern: EMAIL_TOPIC_PATTERN },
+      {
+        queue: EMAIL_QUEUE,
+        topicPattern: EMAIL_TOPIC_PATTERN,
+        retryPolicy: this.retryPolicy,
+      },
       (message) => this.deliver(message),
     );
   }
