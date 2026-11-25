@@ -7,10 +7,15 @@ export interface MessageEnvelope<TPayload = unknown> {
   payload: TPayload;
 }
 
+export interface MessageSubscription {
+  queue: string;
+  topicPattern: string;
+}
+
 export interface MessageBroker {
   publish<TPayload>(message: MessageEnvelope<TPayload>): Promise<void>;
   subscribe<TPayload>(
-    topic: string,
+    subscription: MessageSubscription,
     handler: (message: MessageEnvelope<TPayload>) => Promise<void>,
   ): Promise<void>;
 }

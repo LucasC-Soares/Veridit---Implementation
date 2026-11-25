@@ -5,6 +5,7 @@ import {
   serial,
   text,
   timestamp,
+  unique,
   varchar,
 } from 'drizzle-orm/pg-core';
 
@@ -167,6 +168,22 @@ export const outboxMessages = notificationSchema.table('outbox_messages', {
     .defaultNow()
     .notNull(),
 });
+
+export const emailDeliveries = notificationSchema.table(
+  'email_deliveries',
+  {
+    id: serial('id').primaryKey(),
+    messageId: varchar('message_id', { length: 64 }).notNull(),
+    recipient: varchar('recipient', { length: 255 }).notNull(),
+    template: varchar('template', { length: 80 }).notNull(),
+    status: varchar('status', { length: 30 }).notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [unique().on(table.messageId, table.recipient)],
+);
 
 export const auditEvents = auditSchema.table('audit_events', {
   id: serial('id').primaryKey(),

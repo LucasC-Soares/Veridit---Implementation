@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import amqp, { ChannelModel, ConfirmChannel } from 'amqplib';
-import { MessageBroker, MessageEnvelope } from './message-broker.port';
+import {
+  MessageBroker,
+  MessageEnvelope,
+  MessageSubscription,
+} from './message-broker.port';
 
 const EVENTS_EXCHANGE = 'veridit.events';
 
@@ -25,15 +29,19 @@ export class RabbitMqMessageBroker implements MessageBroker {
   }
 
   async subscribe<TPayload>(
-    topic: string,
+    subscription: MessageSubscription,
     handler: (message: MessageEnvelope<TPayload>) => Promise<void>,
   ): Promise<void> {
     const channel = await this.getChannel();
-    const queue = await channel.assertQueue(`veridit.${topic}`, {
+    const queue = await channel.assertQueue(subscription.queue, {
       durable: true,
       deadLetterExchange: 'veridit.dlx',
     });
-    await channel.bindQueue(queue.queue, EVENTS_EXCHANGE, topic);
+    await channel.bindQueue(
+      queue.queue,
+      EVENTS_EXCHANGE,
+      subscription.topicPattern,
+    );
     await channel.consume(queue.queue, (raw) => {
       if (!raw) return;
       void handler(

@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { MessageBroker, MessageEnvelope } from './message-broker.port';
+import {
+  MessageBroker,
+  MessageEnvelope,
+  MessageSubscription,
+} from './message-broker.port';
 
 @Injectable()
 export class InMemoryMessageBroker implements MessageBroker {
@@ -15,12 +19,12 @@ export class InMemoryMessageBroker implements MessageBroker {
   }
 
   subscribe<TPayload>(
-    topic: string,
+    subscription: MessageSubscription,
     handler: (message: MessageEnvelope<TPayload>) => Promise<void>,
   ): Promise<void> {
-    const handlers = this.handlers.get(topic) ?? [];
+    const handlers = this.handlers.get(subscription.topicPattern) ?? [];
     handlers.push(handler as (message: MessageEnvelope) => Promise<void>);
-    this.handlers.set(topic, handlers);
+    this.handlers.set(subscription.topicPattern, handlers);
     return Promise.resolve();
   }
 }
