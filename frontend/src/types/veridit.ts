@@ -44,6 +44,19 @@ export type CreditPurchase = {
   createdAt: string;
 };
 
+export type PaymentMethod = 'PIX' | 'MERCADO_PAGO';
+
+export type CreditPurchasePayment = CreditPurchase & {
+  paymentMethod: PaymentMethod | null;
+  providerPaymentId: string | null;
+  pixCopyPaste: string | null;
+  pixQrCodeBase64: string | null;
+  checkoutUrl: string | null;
+  expiresAt: string | null;
+  paidAt: string | null;
+  grantedCredits: number | null;
+};
+
 export type EvidenceRecord = {
   id: string;
   title: string;
