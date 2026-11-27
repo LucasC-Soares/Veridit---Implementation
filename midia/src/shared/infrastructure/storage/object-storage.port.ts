@@ -15,4 +15,5 @@ export interface ObjectStorage {
     metadata?: Record<string, string>,
   ): Promise<StoredObject>;
   get(key: string): Promise<Readable>;
+  applyRetention(key: string): Promise<void>;
 }

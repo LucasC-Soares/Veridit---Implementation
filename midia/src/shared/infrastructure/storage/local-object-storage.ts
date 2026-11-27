@@ -32,6 +32,10 @@ export class LocalObjectStorage implements ObjectStorage {
     return createReadStream(join(this.root, key));
   }
 
+  applyRetention(): Promise<void> {
+    return Promise.resolve();
+  }
+
   private async readStream(stream: Readable): Promise<Buffer> {
     const chunks: Buffer[] = [];
     for await (const chunk of stream) {

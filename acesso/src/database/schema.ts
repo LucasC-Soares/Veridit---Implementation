@@ -171,6 +171,9 @@ export const evidenceArtifacts = mediaSchema.table('evidence_artifacts', {
   artifactType: varchar('artifact_type', { length: 30 }).notNull(),
   sha256: varchar('sha256', { length: 64 }).notNull(),
   sizeBytes: integer('size_bytes').notNull(),
+  sourceUrl: varchar('source_url', { length: 2048 }),
+  contentType: varchar('content_type', { length: 100 }).notNull(),
+  fileName: varchar('file_name', { length: 255 }).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true })
     .defaultNow()
     .notNull(),
