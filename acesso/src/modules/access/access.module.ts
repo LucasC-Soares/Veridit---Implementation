@@ -13,10 +13,13 @@ import { AccessRepositoryImpl } from './infrastructure/repositories/access.repos
 import { RefreshSessionUseCase } from './application/use-cases/refresh-session.use-case';
 import { RateLimitGuard } from '../../shared/infrastructure/guards/rate-limit.guard';
 import { NotificationModule } from '../notification/notification.module';
+import { InternalUsersController } from './infrastructure/controllers/internal-users.controller';
+import { InternalTokenGuard } from './infrastructure/guards/internal-token.guard';
+import { GetInternalUserUseCase } from './application/use-cases/get-internal-user.use-case';
 
 @Module({
   imports: [NotificationModule],
-  controllers: [AccessController],
+  controllers: [AccessController, InternalUsersController],
   providers: [
     AccessService,
     { provide: ACCESS_REPOSITORY, useClass: AccessRepositoryImpl },
@@ -32,6 +35,8 @@ import { NotificationModule } from '../notification/notification.module';
     ResetPasswordUseCase,
     RefreshSessionUseCase,
     RateLimitGuard,
+    InternalTokenGuard,
+    GetInternalUserUseCase,
   ],
   exports: [AccessTokenGuard],
 })
