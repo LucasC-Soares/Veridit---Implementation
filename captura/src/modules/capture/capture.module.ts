@@ -3,15 +3,14 @@ import { AccessTokenGuard } from '../access/infrastructure/guards/access-token.g
 import { CaptureService } from './application/capture.service';
 import { CAPTURE_REPOSITORY } from './domain/repositories/capture.repository';
 import { CaptureController } from './infrastructure/controllers/capture.controller';
-import { InMemoryCaptureRepository } from './infrastructure/in-memory-capture.repository';
+import { CaptureRepositoryImpl } from './infrastructure/repositories/capture.repository.impl';
 
 @Module({
   controllers: [CaptureController],
   providers: [
     AccessTokenGuard,
     CaptureService,
-    InMemoryCaptureRepository,
-    { provide: CAPTURE_REPOSITORY, useExisting: InMemoryCaptureRepository },
+    { provide: CAPTURE_REPOSITORY, useClass: CaptureRepositoryImpl },
   ],
 })
 export class CaptureModule {}

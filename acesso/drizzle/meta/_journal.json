@@ -22,6 +22,13 @@
       "when": 1796780121461,
       "tag": "0002_email_deliveries",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796782413699,
+      "tag": "0003_content_records_persistence",
+      "breakpoints": true
     }
   ]
 }

@@ -123,8 +123,11 @@ services:
       NODE_ENV: ${NODE_ENV:-production}
       PORT: 3001
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      DATABASE_URL: postgres://veridit:veridit@postgres:5432/veridit
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-veridit}:${RABBITMQ_PASSWORD:-veridit}@rabbitmq:5672
     depends_on:
+      postgres:
+        condition: service_healthy
       rabbitmq:
         condition: service_healthy
     networks: [internal]

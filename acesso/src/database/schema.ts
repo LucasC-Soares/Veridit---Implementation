@@ -1,4 +1,5 @@
 import {
+  index,
   integer,
   jsonb,
   pgSchema,
@@ -117,6 +118,7 @@ export const creditLedger = creditsSchema.table('credit_ledger', {
     .notNull()
     .references(() => users.id),
   purchaseId: integer('purchase_id').references(() => creditPurchases.id),
+  recordId: integer('record_id').references(() => contentRecords.id),
   amount: integer('amount').notNull(),
   entryType: varchar('entry_type', { length: 30 }).notNull(),
   idempotencyKey: varchar('idempotency_key', { length: 180 })
@@ -127,21 +129,38 @@ export const creditLedger = creditsSchema.table('credit_ledger', {
     .notNull(),
 });
 
-export const contentRecords = captureSchema.table('content_records', {
-  id: serial('id').primaryKey(),
-  userId: integer('user_id')
-    .notNull()
-    .references(() => users.id),
-  title: varchar('title', { length: 180 }).notNull(),
-  siteUrl: varchar('site_url', { length: 2048 }).notNull(),
-  status: varchar('status', { length: 30 }).default('PENDING').notNull(),
-  startedAt: timestamp('started_at', { withTimezone: true }),
-  finishedAt: timestamp('finished_at', { withTimezone: true }),
-  details: jsonb('details'),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-});
+export const contentRecords = captureSchema.table(
+  'content_records',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    title: varchar('title', { length: 180 }).notNull(),
+    siteUrl: varchar('site_url', { length: 2048 }).notNull(),
+    status: varchar('status', { length: 30 }).default('PENDING').notNull(),
+    responsibleName: varchar('responsible_name', { length: 160 }),
+    browserVersion: varchar('browser_version', { length: 60 }),
+    userAgent: varchar('user_agent', { length: 512 }),
+    viewport: varchar('viewport', { length: 20 }),
+    failureReason: varchar('failure_reason', { length: 500 }),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    details: jsonb('details'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index('content_records_user_id_created_at_idx').on(
+      table.userId,
+      table.createdAt,
+    ),
+  ],
+);
 
 export const evidenceArtifacts = mediaSchema.table('evidence_artifacts', {
   id: serial('id').primaryKey(),

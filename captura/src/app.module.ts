@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { DatabaseModule } from './database/database.module';
 import { CaptureModule } from './modules/capture/capture.module';
 import { MessagingModule } from './shared/infrastructure/messaging/messaging.module';
 import { ObservabilityModule } from './shared/infrastructure/observability/observability.module';
@@ -7,6 +8,7 @@ import { ObservabilityModule } from './shared/infrastructure/observability/obser
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    DatabaseModule,
     CaptureModule,
     MessagingModule,
     ObservabilityModule,
