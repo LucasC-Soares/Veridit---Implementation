@@ -15,19 +15,23 @@ import {
 } from '../../../access/infrastructure/decorators/current-user.decorator';
 import { CreateCaptureDto } from '../../application/dtos/capture.dto';
 import { CaptureService } from '../../application/capture.service';
+import { StartCaptureUseCase } from '../../application/use-cases/start-capture.use-case';
 
 @ApiTags('Captura')
 @Controller('captures')
 @UseGuards(AccessTokenGuard)
 export class CaptureController {
-  constructor(private readonly captures: CaptureService) {}
+  constructor(
+    private readonly captures: CaptureService,
+    private readonly startCaptureUseCase: StartCaptureUseCase,
+  ) {}
 
   @Post()
   create(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateCaptureDto,
   ) {
-    return this.captures.create(user.id, dto.title, dto.siteUrl);
+    return this.startCaptureUseCase.execute(user.id, dto);
   }
 
   @Get()

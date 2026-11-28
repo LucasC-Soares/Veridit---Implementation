@@ -1,35 +1,74 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
 import {
-  MESSAGE_BROKER,
-  MessageBroker,
-} from '../../../shared/infrastructure/messaging/message-broker.port';
+  BadGatewayException,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ObservabilityService } from '../../../shared/infrastructure/observability/observability.service';
 import { ContentRecord } from '../domain/entities/content-record.entity';
+import {
+  EGRESS_POLICY,
+  EgressPolicy,
+  MEDIA_SESSIONS,
+  MediaSessionMetadata,
+  MediaSessionOpening,
+  MediaSessions,
+} from '../domain/media-sessions.port';
 import {
   CAPTURE_REPOSITORY,
   CaptureRepository,
 } from '../domain/repositories/capture.repository';
+import {
+  USERS_DIRECTORY,
+  UsersDirectory,
+} from '../domain/users-directory.port';
+
+type FailedMediaSessionOpening = Extract<
+  MediaSessionOpening,
+  { isOpen: false }
+>;
 
 @Injectable()
 export class CaptureService {
   constructor(
     @Inject(CAPTURE_REPOSITORY) private readonly repository: CaptureRepository,
-    @Inject(MESSAGE_BROKER) private readonly broker: MessageBroker,
+    @Inject(EGRESS_POLICY) private readonly egressPolicy: EgressPolicy,
+    @Inject(USERS_DIRECTORY) private readonly usersDirectory: UsersDirectory,
+    @Inject(MEDIA_SESSIONS) private readonly mediaSessions: MediaSessions,
     private readonly observability: ObservabilityService,
   ) {}
 
-  async create(userId: number, title: string, siteUrl: string) {
-    const record = await this.repository.create(
-      new ContentRecord(0, userId, title, siteUrl),
+  async start(
+    userId: number,
+    title: string,
+    siteUrl: string,
+  ): Promise<ContentRecord> {
+    await this.egressPolicy.validate(siteUrl);
+    const newRecord = new ContentRecord(0, userId, title, siteUrl);
+    newRecord.responsibleName = await this.usersDirectory.findName(userId);
+    newRecord.startedAt = new Date();
+
+    const correlationId = this.observability.correlationId();
+    const record = await this.repository.startWithCreditDebit(
+      newRecord,
+      correlationId,
     );
-    await this.broker.publish({
-      id: randomUUID(),
-      topic: 'capture.requested',
-      correlationId: this.observability.correlationId(),
-      payload: { recordId: record.id, userId, siteUrl },
-    });
-    return record;
+    if (!record) {
+      throw new HttpException(
+        'Saldo de créditos insuficiente',
+        HttpStatus.PAYMENT_REQUIRED,
+      );
+    }
+
+    const opening = await this.mediaSessions.open(record.id, record.siteUrl);
+    if (!opening.isOpen) {
+      await this.failWithCreditRefund(record, opening, correlationId);
+      throw this.sessionOpeningError(opening);
+    }
+    return this.saveSessionMetadata(record, opening.metadata);
   }
 
   async list(userId: number) {
@@ -42,5 +81,42 @@ export class CaptureService {
       throw new NotFoundException('Registro não encontrado.');
     }
     return record;
+  }
+
+  private async failWithCreditRefund(
+    record: ContentRecord,
+    failedOpening: FailedMediaSessionOpening,
+    correlationId: string,
+  ): Promise<void> {
+    await this.repository.failWithCreditRefund(
+      record.id,
+      failedOpening.failureReason,
+      correlationId,
+    );
+    this.observability.error('Falha ao abrir a sessão de captura.', {
+      recordId: record.id,
+      reason: failedOpening.failureReason,
+      correlationId,
+    });
+  }
+
+  private sessionOpeningError(
+    failedOpening: FailedMediaSessionOpening,
+  ): HttpException {
+    if (failedOpening.isMediaUnavailable) {
+      return new ServiceUnavailableException(failedOpening.failureReason);
+    }
+    return new BadGatewayException(failedOpening.failureReason);
+  }
+
+  private saveSessionMetadata(
+    record: ContentRecord,
+    metadata: MediaSessionMetadata,
+  ): Promise<ContentRecord> {
+    const { width, height } = metadata.viewport;
+    record.browserVersion = metadata.browserVersion;
+    record.userAgent = metadata.userAgent;
+    record.viewport = `${width}x${height}`;
+    return this.repository.update(record);
   }
 }
