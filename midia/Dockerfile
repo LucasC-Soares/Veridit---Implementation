@@ -1,4 +1,4 @@
-FROM node:22-alpine AS base
+FROM mcr.microsoft.com/playwright:v1.65.2-noble AS base
 WORKDIR /app
 ENV npm_config_update_notifier=false
 

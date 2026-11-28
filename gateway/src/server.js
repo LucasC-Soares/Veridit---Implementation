@@ -6,7 +6,6 @@ const targets = {
   auth: process.env.ACCESS_SERVICE_URL ?? 'http://acesso:3001',
   credits: process.env.CREDITS_SERVICE_URL ?? 'http://creditos:3001',
   captures: process.env.CAPTURE_SERVICE_URL ?? 'http://captura:3001',
-  media: process.env.MEDIA_SERVICE_URL ?? 'http://midia:3001',
 };
 const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret) {
@@ -116,9 +115,7 @@ const server = http.createServer(async (request, response) => {
       ? targets.credits
       : path.startsWith('/captures')
         ? targets.captures
-        : path.startsWith('/media')
-          ? targets.media
-          : null;
+        : null;
   if (!service) {
     response.writeHead(404, { 'content-type': 'application/json' });
     response.end(JSON.stringify({ statusCode: 404, message: 'Route not found' }));
@@ -129,8 +126,7 @@ const server = http.createServer(async (request, response) => {
     (path === '/credits/balance') ||
     path.startsWith('/credits/purchases/') ||
     (path.startsWith('/credits') && request.method !== 'GET' && !isPaymentWebhook) ||
-    path.startsWith('/captures') ||
-    path.startsWith('/media');
+    path.startsWith('/captures');
   const user = requiresAuthentication ? authenticate(request) : null;
   if (requiresAuthentication && !user) {
     rejectedAuthenticationCount += 1;

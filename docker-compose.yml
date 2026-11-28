@@ -146,20 +146,26 @@ services:
       NODE_ENV: ${NODE_ENV:-production}
       PORT: 3001
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN is required}
       DATABASE_URL: postgres://veridit:veridit@postgres:5432/veridit
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-veridit}:${RABBITMQ_PASSWORD:-veridit}@rabbitmq:5672
       OBJECT_STORAGE_PATH: /var/lib/veridit/storage
       S3_ENDPOINT: http://minio:9000
       S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-veridit}
       S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-veridit-storage}
       EVIDENCE_RETENTION_DAYS: ${EVIDENCE_RETENTION_DAYS:-1}
+      MAX_CAPTURE_SESSIONS: ${MAX_CAPTURE_SESSIONS:-5}
+      CAPTURE_SESSION_IDLE_MINUTES: ${CAPTURE_SESSION_IDLE_MINUTES:-5}
     volumes:
       - veridit_storage:/var/lib/veridit/storage
     depends_on:
       postgres:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
       minio:
         condition: service_healthy
-    networks: [internal]
+    networks: [internal, egress]
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:3001/health"]
       interval: 10s
@@ -202,7 +208,6 @@ services:
       ACCESS_SERVICE_URL: http://acesso:3001
       CREDITS_SERVICE_URL: http://creditos:3001
       CAPTURE_SERVICE_URL: http://captura:3001
-      MEDIA_SERVICE_URL: http://midia:3001
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
     ports:
@@ -213,8 +218,6 @@ services:
       creditos:
         condition: service_healthy
       captura:
-        condition: service_healthy
-      midia:
         condition: service_healthy
     networks: [edge, internal]
     healthcheck:
@@ -250,4 +253,5 @@ networks:
   edge:
   internal:
     internal: true
+  egress:
   mailpit_public:
