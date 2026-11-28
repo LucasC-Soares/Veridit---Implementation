@@ -1,5 +1,6 @@
 import {
   BadGatewayException,
+  ConflictException,
   HttpException,
   HttpStatus,
   Inject,
@@ -8,11 +9,17 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ObservabilityService } from '../../../shared/infrastructure/observability/observability.service';
-import { ContentRecord } from '../domain/entities/content-record.entity';
 import {
+  ContentRecord,
+  RECORD_STATUS,
+} from '../domain/entities/content-record.entity';
+import {
+  CaptureInput,
+  CapturedScreenshot,
   EGRESS_POLICY,
   EgressPolicy,
   MEDIA_SESSIONS,
+  MediaRequestFailure,
   MediaSessionMetadata,
   MediaSessionOpening,
   MediaSessions,
@@ -66,7 +73,7 @@ export class CaptureService {
     const opening = await this.mediaSessions.open(record.id, record.siteUrl);
     if (!opening.isOpen) {
       await this.failWithCreditRefund(record, opening, correlationId);
-      throw this.sessionOpeningError(opening);
+      throw this.mediaFailureError(opening);
     }
     return this.saveSessionMetadata(record, opening.metadata);
   }
@@ -79,6 +86,50 @@ export class CaptureService {
     const record = await this.repository.findById(id);
     if (record?.userId !== userId) {
       throw new NotFoundException('Registro não encontrado.');
+    }
+    return record;
+  }
+
+  async captureScreenshot(
+    userId: number,
+    id: number,
+  ): Promise<CapturedScreenshot> {
+    const record = await this.findOwnRecordInProgress(userId, id);
+    const capture = await this.mediaSessions.captureScreenshot(record.id);
+    if (!capture.isCaptured) {
+      throw this.mediaFailureError(capture);
+    }
+    return capture.screenshot;
+  }
+
+  async preview(userId: number, id: number): Promise<Buffer> {
+    const record = await this.findOwnRecordInProgress(userId, id);
+    const preview = await this.mediaSessions.preview(record.id);
+    if (!preview.isAvailable) {
+      throw this.mediaFailureError(preview);
+    }
+    return preview.jpeg;
+  }
+
+  async sendInput(
+    userId: number,
+    id: number,
+    input: CaptureInput,
+  ): Promise<void> {
+    const record = await this.findOwnRecordInProgress(userId, id);
+    const sending = await this.mediaSessions.sendInput(record.id, input);
+    if (!sending.isApplied) {
+      throw this.mediaFailureError(sending);
+    }
+  }
+
+  private async findOwnRecordInProgress(
+    userId: number,
+    id: number,
+  ): Promise<ContentRecord> {
+    const record = await this.get(userId, id);
+    if (record.status !== RECORD_STATUS.IN_PROGRESS) {
+      throw new ConflictException('A captura deste registro já foi encerrada.');
     }
     return record;
   }
@@ -100,13 +151,11 @@ export class CaptureService {
     });
   }
 
-  private sessionOpeningError(
-    failedOpening: FailedMediaSessionOpening,
-  ): HttpException {
-    if (failedOpening.isMediaUnavailable) {
-      return new ServiceUnavailableException(failedOpening.failureReason);
+  private mediaFailureError(failure: MediaRequestFailure): HttpException {
+    if (failure.isMediaUnavailable) {
+      return new ServiceUnavailableException(failure.failureReason);
     }
-    return new BadGatewayException(failedOpening.failureReason);
+    return new BadGatewayException(failure.failureReason);
   }
 
   private saveSessionMetadata(

@@ -2,9 +2,12 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseIntPipe,
   Post,
+  StreamableFile,
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
@@ -13,9 +16,16 @@ import {
   AuthenticatedUser,
   CurrentUser,
 } from '../../../access/infrastructure/decorators/current-user.decorator';
-import { CreateCaptureDto } from '../../application/dtos/capture.dto';
+import {
+  CaptureInputDto,
+  CreateCaptureDto,
+} from '../../application/dtos/capture.dto';
 import { CaptureService } from '../../application/capture.service';
+import { CaptureScreenshotUseCase } from '../../application/use-cases/capture-screenshot.use-case';
+import { GetCapturePreviewUseCase } from '../../application/use-cases/get-capture-preview.use-case';
+import { SendCaptureInputUseCase } from '../../application/use-cases/send-capture-input.use-case';
 import { StartCaptureUseCase } from '../../application/use-cases/start-capture.use-case';
+import { CaptureInput } from '../../domain/media-sessions.port';
 
 @ApiTags('Captura')
 @Controller('captures')
@@ -24,6 +34,9 @@ export class CaptureController {
   constructor(
     private readonly captures: CaptureService,
     private readonly startCaptureUseCase: StartCaptureUseCase,
+    private readonly captureScreenshotUseCase: CaptureScreenshotUseCase,
+    private readonly getCapturePreviewUseCase: GetCapturePreviewUseCase,
+    private readonly sendCaptureInputUseCase: SendCaptureInputUseCase,
   ) {}
 
   @Post()
@@ -45,5 +58,36 @@ export class CaptureController {
     @Param('id', ParseIntPipe) id: number,
   ) {
     return this.captures.get(user.id, id);
+  }
+
+  @Post(':id/screenshots')
+  captureScreenshot(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.captureScreenshotUseCase.execute(user.id, id);
+  }
+
+  @Get(':id/preview')
+  async preview(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<StreamableFile> {
+    const jpeg = await this.getCapturePreviewUseCase.execute(user.id, id);
+    return new StreamableFile(jpeg, { type: 'image/jpeg' });
+  }
+
+  @Post(':id/input')
+  @HttpCode(HttpStatus.OK)
+  sendInput(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CaptureInputDto,
+  ) {
+    return this.sendCaptureInputUseCase.execute(
+      user.id,
+      id,
+      dto as CaptureInput,
+    );
   }
 }

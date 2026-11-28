@@ -2,8 +2,14 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiResponse } from '../../../../shared/types';
 import {
+  CaptureInput,
+  CapturedScreenshot,
+  MediaRequestFailure,
+  MediaScreenshotCapture,
+  MediaSessionInput,
   MediaSessionMetadata,
   MediaSessionOpening,
+  MediaSessionPreview,
   MediaSessions,
 } from '../../domain/media-sessions.port';
 
@@ -12,6 +18,10 @@ const MEDIA_UNAVAILABLE_STATUS: number = HttpStatus.SERVICE_UNAVAILABLE;
 const MEDIA_UNAVAILABLE_MESSAGE = 'Serviço de mídia indisponível.';
 const SESSION_NOT_OPENED_MESSAGE =
   'Não foi possível abrir a sessão de captura.';
+const SCREENSHOT_NOT_CAPTURED_MESSAGE = 'Não foi possível capturar a tela.';
+const PREVIEW_UNAVAILABLE_MESSAGE = 'Não foi possível obter a prévia.';
+const INPUT_NOT_APPLIED_MESSAGE =
+  'Não foi possível aplicar a ação no navegador de captura.';
 
 interface MediaErrorBody {
   message?: unknown;
@@ -39,12 +49,66 @@ export class MediaSessionsClient implements MediaSessions {
     if (!response.ok) {
       return {
         isOpen: false,
-        failureReason: await this.readFailureReason(response),
+        failureReason: await this.readFailureReason(
+          response,
+          SESSION_NOT_OPENED_MESSAGE,
+        ),
         isMediaUnavailable: response.status === MEDIA_UNAVAILABLE_STATUS,
       };
     }
     const body = (await response.json()) as ApiResponse<MediaSessionMetadata>;
     return { isOpen: true, metadata: body.data };
+  }
+
+  async captureScreenshot(recordId: number): Promise<MediaScreenshotCapture> {
+    const response = await this.requestMedia(
+      'POST',
+      `/internal/sessions/${recordId}/screenshots`,
+    );
+    if (!response?.ok) {
+      const failure = await this.describeFailure(
+        response,
+        SCREENSHOT_NOT_CAPTURED_MESSAGE,
+      );
+      return { isCaptured: false, ...failure };
+    }
+    const body = (await response.json()) as ApiResponse<CapturedScreenshot>;
+    return { isCaptured: true, screenshot: body.data };
+  }
+
+  async preview(recordId: number): Promise<MediaSessionPreview> {
+    const response = await this.requestMedia(
+      'GET',
+      `/internal/sessions/${recordId}/preview`,
+    );
+    if (!response?.ok) {
+      const failure = await this.describeFailure(
+        response,
+        PREVIEW_UNAVAILABLE_MESSAGE,
+      );
+      return { isAvailable: false, ...failure };
+    }
+    const jpeg = Buffer.from(await response.arrayBuffer());
+    return { isAvailable: true, jpeg };
+  }
+
+  async sendInput(
+    recordId: number,
+    input: CaptureInput,
+  ): Promise<MediaSessionInput> {
+    const response = await this.requestMedia(
+      'POST',
+      `/internal/sessions/${recordId}/input`,
+      input,
+    );
+    if (!response?.ok) {
+      const failure = await this.describeFailure(
+        response,
+        INPUT_NOT_APPLIED_MESSAGE,
+      );
+      return { isApplied: false, ...failure };
+    }
+    return { isApplied: true };
   }
 
   private async requestSession(
@@ -65,15 +129,56 @@ export class MediaSessionsClient implements MediaSessions {
     }
   }
 
-  private async readFailureReason(response: Response): Promise<string> {
+  private async requestMedia(
+    method: 'GET' | 'POST',
+    path: string,
+    jsonBody?: object,
+  ): Promise<Response | null> {
+    const headers: Record<string, string> = {
+      [INTERNAL_TOKEN_HEADER]: this.internalToken,
+    };
+    if (jsonBody) {
+      headers['Content-Type'] = 'application/json';
+    }
+    try {
+      return await fetch(`${this.mediaServiceUrl}${path}`, {
+        method,
+        headers,
+        body: jsonBody ? JSON.stringify(jsonBody) : undefined,
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  private async describeFailure(
+    response: Response | null,
+    fallbackMessage: string,
+  ): Promise<MediaRequestFailure> {
+    if (!response) {
+      return {
+        failureReason: MEDIA_UNAVAILABLE_MESSAGE,
+        isMediaUnavailable: true,
+      };
+    }
+    return {
+      failureReason: await this.readFailureReason(response, fallbackMessage),
+      isMediaUnavailable: response.status === MEDIA_UNAVAILABLE_STATUS,
+    };
+  }
+
+  private async readFailureReason(
+    response: Response,
+    fallbackMessage: string,
+  ): Promise<string> {
     try {
       const body = (await response.json()) as MediaErrorBody;
       if (typeof body.message === 'string') {
         return body.message;
       }
-      return SESSION_NOT_OPENED_MESSAGE;
+      return fallbackMessage;
     } catch {
-      return SESSION_NOT_OPENED_MESSAGE;
+      return fallbackMessage;
     }
   }
 }

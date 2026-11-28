@@ -16,8 +16,42 @@ export type MediaSessionOpening =
   | { isOpen: true; metadata: MediaSessionMetadata }
   | { isOpen: false; failureReason: string; isMediaUnavailable: boolean };
 
+export interface MediaRequestFailure {
+  failureReason: string;
+  isMediaUnavailable: boolean;
+}
+
+export interface CapturedScreenshot {
+  id: number;
+  fileName: string;
+  sizeBytes: number;
+  sha256: string;
+  sourceUrl: string;
+}
+
+export type MediaScreenshotCapture =
+  | { isCaptured: true; screenshot: CapturedScreenshot }
+  | ({ isCaptured: false } & MediaRequestFailure);
+
+export type MediaSessionPreview =
+  | { isAvailable: true; jpeg: Buffer }
+  | ({ isAvailable: false } & MediaRequestFailure);
+
+export type CaptureInput =
+  | { kind: 'click'; x: number; y: number }
+  | { kind: 'scroll'; deltaX: number; deltaY: number }
+  | { kind: 'type'; text: string }
+  | { kind: 'key'; key: string }
+  | { kind: 'back' };
+
+export type MediaSessionInput =
+  { isApplied: true } | ({ isApplied: false } & MediaRequestFailure);
+
 export interface MediaSessions {
   open(recordId: number, siteUrl: string): Promise<MediaSessionOpening>;
+  captureScreenshot(recordId: number): Promise<MediaScreenshotCapture>;
+  preview(recordId: number): Promise<MediaSessionPreview>;
+  sendInput(recordId: number, input: CaptureInput): Promise<MediaSessionInput>;
 }
 
 export interface EgressPolicy {

@@ -45,6 +45,38 @@ export interface CaptureSessionMetadata {
   viewport: CaptureViewport;
 }
 
+export interface PageScreenshot {
+  png: Buffer;
+  pageUrl: string;
+}
+
+export const CAPTURE_INPUT_KIND = {
+  CLICK: 'click',
+  SCROLL: 'scroll',
+  TYPE: 'type',
+  KEY: 'key',
+  BACK: 'back',
+} as const;
+
+export const ALLOWED_INPUT_KEYS = [
+  'Enter',
+  'Tab',
+  'Backspace',
+  'Delete',
+  'Escape',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+] as const;
+
+export type CaptureInput =
+  | { kind: typeof CAPTURE_INPUT_KIND.CLICK; x: number; y: number }
+  | { kind: typeof CAPTURE_INPUT_KIND.SCROLL; deltaX: number; deltaY: number }
+  | { kind: typeof CAPTURE_INPUT_KIND.TYPE; text: string }
+  | { kind: typeof CAPTURE_INPUT_KIND.KEY; key: string }
+  | { kind: typeof CAPTURE_INPUT_KIND.BACK };
+
 interface CaptureSession {
   context: BrowserContext;
   page: Page;
@@ -102,6 +134,37 @@ export class CaptureSessionManager implements OnModuleDestroy {
     const session = this.findSession(recordId);
     this.restartIdleTimer(recordId, session);
     return session.page.screenshot({ type: 'jpeg' });
+  }
+
+  async screenshot(recordId: number): Promise<PageScreenshot> {
+    const session = this.findSession(recordId);
+    this.restartIdleTimer(recordId, session);
+    const pageUrl = session.page.url();
+    const png = await session.page.screenshot({ type: 'png', fullPage: true });
+    return { png, pageUrl };
+  }
+
+  async applyInput(recordId: number, input: CaptureInput): Promise<void> {
+    const session = this.findSession(recordId);
+    this.restartIdleTimer(recordId, session);
+    const { mouse, keyboard } = session.page;
+    switch (input.kind) {
+      case CAPTURE_INPUT_KIND.CLICK:
+        await mouse.click(input.x, input.y);
+        return;
+      case CAPTURE_INPUT_KIND.SCROLL:
+        await mouse.wheel(input.deltaX, input.deltaY);
+        return;
+      case CAPTURE_INPUT_KIND.TYPE:
+        await keyboard.type(input.text);
+        return;
+      case CAPTURE_INPUT_KIND.KEY:
+        await keyboard.press(input.key);
+        return;
+      case CAPTURE_INPUT_KIND.BACK:
+        await this.goBack(session.page);
+        return;
+    }
   }
 
   async close(recordId: number): Promise<void> {
@@ -195,6 +258,13 @@ export class CaptureSessionManager implements OnModuleDestroy {
       await context.close();
       throw new BadGatewayException('Não foi possível abrir o site informado.');
     }
+  }
+
+  private async goBack(page: Page): Promise<void> {
+    await page.goBack({
+      waitUntil: 'load',
+      timeout: NAVIGATION_TIMEOUT_MS,
+    });
   }
 
   private async applyEgressPolicy(route: Route): Promise<void> {
