@@ -57,6 +57,27 @@ export type CreditPurchasePayment = CreditPurchase & {
   grantedCredits: number | null;
 };
 
+export type CaptureStatus =
+  'IN_PROGRESS' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+
+export type CaptureRecord = {
+  id: number;
+  title: string;
+  siteUrl: string;
+  status: CaptureStatus;
+  failureReason: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+};
+
+export type CapturedScreenshot = {
+  id: number;
+  fileName: string;
+  sizeBytes: number;
+  sha256: string;
+  sourceUrl: string;
+};
+
 export type EvidenceRecord = {
   id: string;
   title: string;
@@ -65,3 +86,10 @@ export type EvidenceRecord = {
   progress?: number;
   createdAt: string;
 };
+
+export type CaptureInput =
+  | { kind: 'click'; x: number; y: number }
+  | { kind: 'scroll'; deltaX: number; deltaY: number }
+  | { kind: 'type'; text: string }
+  | { kind: 'key'; key: string }
+  | { kind: 'back' };

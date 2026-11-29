@@ -217,6 +217,7 @@ services:
       CAPTURE_SERVICE_URL: http://captura:3001
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      AUTHENTICATED_RATE_LIMIT: ${AUTHENTICATED_RATE_LIMIT:-1500}
     ports:
       - "${GATEWAY_PORT:-4000}:4000"
     depends_on:
