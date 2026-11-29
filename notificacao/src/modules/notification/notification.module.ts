@@ -9,6 +9,8 @@ import { EMAIL_DELIVERIES_REPOSITORY } from './domain/email-deliveries.repositor
 import { EmailDeliveriesRepositoryImpl } from './infrastructure/email-deliveries.repository.impl';
 import { EMAIL_TEMPLATES } from './domain/email-template.port';
 import { PaymentConfirmedTemplate } from './infrastructure/templates/payment-confirmed.template';
+import { CaptureCompletedTemplate } from './infrastructure/templates/capture-completed.template';
+import { CaptureFailedTemplate } from './infrastructure/templates/capture-failed.template';
 import {
   EMAIL_RETRY_POLICY,
   EmailConsumer,
@@ -30,7 +32,11 @@ import { EmailRetryTopology } from './infrastructure/email-retry.topology';
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
         const platformUrl = config.getOrThrow<string>('FRONTEND_URL');
-        return [new PaymentConfirmedTemplate(platformUrl)];
+        return [
+          new PaymentConfirmedTemplate(platformUrl),
+          new CaptureCompletedTemplate(platformUrl),
+          new CaptureFailedTemplate(platformUrl),
+        ];
       },
     },
     { provide: EMAIL_RETRY_POLICY, useClass: EmailRetryTopology },
