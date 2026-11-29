@@ -22,6 +22,7 @@ import {
 } from '../../application/dtos/capture.dto';
 import { CaptureService } from '../../application/capture.service';
 import { CaptureScreenshotUseCase } from '../../application/use-cases/capture-screenshot.use-case';
+import { CompleteCaptureUseCase } from '../../application/use-cases/complete-capture.use-case';
 import { GetCapturePreviewUseCase } from '../../application/use-cases/get-capture-preview.use-case';
 import { SendCaptureInputUseCase } from '../../application/use-cases/send-capture-input.use-case';
 import { StartCaptureUseCase } from '../../application/use-cases/start-capture.use-case';
@@ -37,6 +38,7 @@ export class CaptureController {
     private readonly captureScreenshotUseCase: CaptureScreenshotUseCase,
     private readonly getCapturePreviewUseCase: GetCapturePreviewUseCase,
     private readonly sendCaptureInputUseCase: SendCaptureInputUseCase,
+    private readonly completeCaptureUseCase: CompleteCaptureUseCase,
   ) {}
 
   @Post()
@@ -89,5 +91,14 @@ export class CaptureController {
       id,
       dto as CaptureInput,
     );
+  }
+
+  @Post(':id/complete')
+  @HttpCode(HttpStatus.OK)
+  complete(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.completeCaptureUseCase.execute(user.id, id);
   }
 }

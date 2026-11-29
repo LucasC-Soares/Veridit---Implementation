@@ -9,6 +9,7 @@ const RESPONSIBLE_NOT_FOUND_MESSAGE =
 
 interface InternalUser {
   name: string;
+  email: string;
 }
 
 @Injectable()
@@ -22,12 +23,22 @@ export class UsersDirectoryClient implements UsersDirectory {
   }
 
   async findName(userId: number): Promise<string> {
+    const user = await this.findUser(userId);
+    return user.name;
+  }
+
+  async findEmail(userId: number): Promise<string> {
+    const user = await this.findUser(userId);
+    return user.email;
+  }
+
+  private async findUser(userId: number): Promise<InternalUser> {
     const response = await this.requestUser(userId);
     if (!response?.ok) {
       throw new ServiceUnavailableException(RESPONSIBLE_NOT_FOUND_MESSAGE);
     }
     const body = (await response.json()) as ApiResponse<InternalUser>;
-    return body.data.name;
+    return body.data;
   }
 
   private async requestUser(userId: number): Promise<Response | null> {

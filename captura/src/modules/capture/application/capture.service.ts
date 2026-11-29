@@ -7,6 +7,7 @@ import {
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { ObservabilityService } from '../../../shared/infrastructure/observability/observability.service';
 import {
@@ -37,6 +38,17 @@ type FailedMediaSessionOpening = Extract<
   MediaSessionOpening,
   { isOpen: false }
 >;
+
+export interface ClosedCaptureSession {
+  recordId: number;
+  closedAt: Date;
+  failureReasonWithoutScreenshots: string;
+  correlationId: string;
+}
+
+const CAPTURE_ALREADY_CLOSED_MESSAGE =
+  'A captura deste registro já foi encerrada.';
+const NO_SCREENSHOTS_MESSAGE = 'Capture ao menos uma tela antes de concluir';
 
 @Injectable()
 export class CaptureService {
@@ -123,13 +135,66 @@ export class CaptureService {
     }
   }
 
+  async complete(userId: number, id: number): Promise<ContentRecord> {
+    const record = await this.findOwnRecordInProgress(userId, id);
+    const hasScreenshots = await this.repository.hasScreenshots(record.id);
+    if (!hasScreenshots) {
+      throw new UnprocessableEntityException(NO_SCREENSHOTS_MESSAGE);
+    }
+
+    const recipientEmail = await this.usersDirectory.findEmail(userId);
+    const closing = await this.mediaSessions.close(record.id);
+    if (!closing.isClosed) {
+      throw this.mediaFailureError(closing);
+    }
+
+    const completedRecord = await this.repository.completeForPostProcessing({
+      recordId: record.id,
+      finishedAt: new Date(),
+      recipientEmail,
+      correlationId: this.observability.correlationId(),
+    });
+    if (!completedRecord) {
+      throw new ConflictException(CAPTURE_ALREADY_CLOSED_MESSAGE);
+    }
+    return completedRecord;
+  }
+
+  async concludeClosedSession(
+    closedSession: ClosedCaptureSession,
+  ): Promise<void> {
+    const record = await this.repository.findById(closedSession.recordId);
+    if (record?.status !== RECORD_STATUS.IN_PROGRESS) {
+      return;
+    }
+
+    const recipientEmail = await this.usersDirectory.findEmail(record.userId);
+    const hasScreenshots = await this.repository.hasScreenshots(record.id);
+    if (hasScreenshots) {
+      await this.repository.completeForPostProcessing({
+        recordId: record.id,
+        finishedAt: closedSession.closedAt,
+        recipientEmail,
+        correlationId: closedSession.correlationId,
+      });
+      return;
+    }
+
+    await this.repository.failWithCreditRefundAndEmail({
+      recordId: record.id,
+      failureReason: closedSession.failureReasonWithoutScreenshots,
+      recipientEmail,
+      correlationId: closedSession.correlationId,
+    });
+  }
+
   private async findOwnRecordInProgress(
     userId: number,
     id: number,
   ): Promise<ContentRecord> {
     const record = await this.get(userId, id);
     if (record.status !== RECORD_STATUS.IN_PROGRESS) {
-      throw new ConflictException('A captura deste registro já foi encerrada.');
+      throw new ConflictException(CAPTURE_ALREADY_CLOSED_MESSAGE);
     }
     return record;
   }

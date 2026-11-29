@@ -2,16 +2,27 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { DATABASE } from '../../../../database/database.module';
 import { Database, Transaction } from '../../../../database/database.types';
-import { contentRecords, creditLedger } from '../../../../database/schema';
+import {
+  contentRecords,
+  creditLedger,
+  evidenceArtifacts,
+  outboxMessages,
+} from '../../../../database/schema';
 import { AUDIT_TRAIL, AuditTrail } from '../../domain/audit-trail.port';
 import {
   CaptureStatus,
   ContentRecord,
   RECORD_STATUS,
 } from '../../domain/entities/content-record.entity';
-import { CaptureRepository } from '../../domain/repositories/capture.repository';
+import {
+  CaptureCompletion,
+  CaptureRepository,
+  NotifiedCaptureFailure,
+} from '../../domain/repositories/capture.repository';
 
 type ContentRecordRow = typeof contentRecords.$inferSelect;
+
+const SCREENSHOT_ARTIFACT_TYPE = 'SCREENSHOT';
 
 const CREDIT_HOLDER_LOCK_NAMESPACE = 2002;
 
@@ -26,6 +37,13 @@ const RECORD_AUDIT = {
   ENTITY_TYPE: 'content_record',
   STARTED: 'capture.record.started',
   FAILED: 'capture.record.failed',
+  COMPLETED: 'capture.record.completed',
+} as const;
+
+const OUTBOX_TOPIC = {
+  CAPTURE_COMPLETED: 'capture.completed',
+  CAPTURE_COMPLETED_EMAIL: 'email.capture-completed',
+  CAPTURE_FAILED_EMAIL: 'email.capture-failed',
 } as const;
 
 @Injectable()
@@ -88,43 +106,111 @@ export class CaptureRepositoryImpl implements CaptureRepository {
     correlationId: string,
   ): Promise<boolean> {
     return this.db.transaction(async (tx) => {
-      const [failedRecord] = await tx
-        .update(contentRecords)
-        .set({
-          status: RECORD_STATUS.FAILED,
-          failureReason,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(contentRecords.id, recordId),
-            eq(contentRecords.status, RECORD_STATUS.IN_PROGRESS),
-          ),
-        )
-        .returning({ id: contentRecords.id, userId: contentRecords.userId });
+      const failedRecord = await this.markFailedWithCreditRefund(
+        tx,
+        recordId,
+        failureReason,
+        correlationId,
+      );
+      return failedRecord !== null;
+    });
+  }
+
+  async failWithCreditRefundAndEmail(
+    failure: NotifiedCaptureFailure,
+  ): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const failedRecord = await this.markFailedWithCreditRefund(
+        tx,
+        failure.recordId,
+        failure.failureReason,
+        failure.correlationId,
+      );
       if (!failedRecord) {
         return false;
       }
 
-      await tx
-        .insert(creditLedger)
-        .values({
-          userId: failedRecord.userId,
+      await tx.insert(outboxMessages).values({
+        topic: OUTBOX_TOPIC.CAPTURE_FAILED_EMAIL,
+        payload: {
+          email: failure.recipientEmail,
+          fullName: failedRecord.responsibleName,
           recordId: failedRecord.id,
-          amount: CAPTURE_CREDIT_COST,
-          entryType: LEDGER_ENTRY_TYPE.CAPTURE_REFUND,
-          idempotencyKey: `record:${failedRecord.id}:refund`,
-        })
-        .onConflictDoNothing({ target: creditLedger.idempotencyKey });
-      await this.auditTrail.record(tx, {
-        userId: failedRecord.userId,
-        action: RECORD_AUDIT.FAILED,
-        entityType: RECORD_AUDIT.ENTITY_TYPE,
-        entityId: String(failedRecord.id),
-        correlationId,
+          title: failedRecord.title,
+          siteUrl: failedRecord.siteUrl,
+          failureReason: failure.failureReason,
+        },
+        correlationId: failure.correlationId,
       });
       return true;
     });
+  }
+
+  async completeForPostProcessing(
+    completion: CaptureCompletion,
+  ): Promise<ContentRecord | null> {
+    return this.db.transaction(async (tx) => {
+      const [completedRecord] = await tx
+        .update(contentRecords)
+        .set({
+          status: RECORD_STATUS.PROCESSING,
+          finishedAt: completion.finishedAt,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(contentRecords.id, completion.recordId),
+            eq(contentRecords.status, RECORD_STATUS.IN_PROGRESS),
+          ),
+        )
+        .returning();
+      if (!completedRecord) {
+        return null;
+      }
+
+      const screenshots = await this.listScreenshots(tx, completedRecord.id);
+      await tx.insert(outboxMessages).values([
+        {
+          topic: OUTBOX_TOPIC.CAPTURE_COMPLETED,
+          payload: {
+            recordId: completedRecord.id,
+            userId: completedRecord.userId,
+          },
+          correlationId: completion.correlationId,
+        },
+        {
+          topic: OUTBOX_TOPIC.CAPTURE_COMPLETED_EMAIL,
+          payload: {
+            email: completion.recipientEmail,
+            fullName: completedRecord.responsibleName,
+            recordId: completedRecord.id,
+            title: completedRecord.title,
+            siteUrl: completedRecord.siteUrl,
+            startedAt: completedRecord.startedAt?.toISOString() ?? null,
+            finishedAt: completion.finishedAt.toISOString(),
+            screenshots,
+          },
+          correlationId: completion.correlationId,
+        },
+      ]);
+      await this.auditTrail.record(tx, {
+        userId: completedRecord.userId,
+        action: RECORD_AUDIT.COMPLETED,
+        entityType: RECORD_AUDIT.ENTITY_TYPE,
+        entityId: String(completedRecord.id),
+        correlationId: completion.correlationId,
+      });
+      return this.toContentRecord(completedRecord);
+    });
+  }
+
+  async hasScreenshots(recordId: number): Promise<boolean> {
+    const [screenshot] = await this.db
+      .select({ id: evidenceArtifacts.id })
+      .from(evidenceArtifacts)
+      .where(this.isScreenshotOf(recordId))
+      .limit(1);
+    return screenshot !== undefined;
   }
 
   async findById(id: number): Promise<ContentRecord | null> {
@@ -169,6 +255,69 @@ export class CaptureRepositoryImpl implements CaptureRepository {
       throw new Error(`Registro de conteúdo ${record.id} não encontrado.`);
     }
     return this.toContentRecord(row);
+  }
+
+  private async markFailedWithCreditRefund(
+    tx: Transaction,
+    recordId: number,
+    failureReason: string,
+    correlationId: string,
+  ): Promise<ContentRecordRow | null> {
+    const [failedRecord] = await tx
+      .update(contentRecords)
+      .set({
+        status: RECORD_STATUS.FAILED,
+        failureReason,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(contentRecords.id, recordId),
+          eq(contentRecords.status, RECORD_STATUS.IN_PROGRESS),
+        ),
+      )
+      .returning();
+    if (!failedRecord) {
+      return null;
+    }
+
+    await tx
+      .insert(creditLedger)
+      .values({
+        userId: failedRecord.userId,
+        recordId: failedRecord.id,
+        amount: CAPTURE_CREDIT_COST,
+        entryType: LEDGER_ENTRY_TYPE.CAPTURE_REFUND,
+        idempotencyKey: `record:${failedRecord.id}:refund`,
+      })
+      .onConflictDoNothing({ target: creditLedger.idempotencyKey });
+    await this.auditTrail.record(tx, {
+      userId: failedRecord.userId,
+      action: RECORD_AUDIT.FAILED,
+      entityType: RECORD_AUDIT.ENTITY_TYPE,
+      entityId: String(failedRecord.id),
+      correlationId,
+    });
+    return failedRecord;
+  }
+
+  private async listScreenshots(tx: Transaction, recordId: number) {
+    return tx
+      .select({
+        fileName: evidenceArtifacts.fileName,
+        sourceUrl: evidenceArtifacts.sourceUrl,
+        sha256: evidenceArtifacts.sha256,
+      })
+      .from(evidenceArtifacts)
+      .where(this.isScreenshotOf(recordId))
+      .orderBy(asc(evidenceArtifacts.createdAt), asc(evidenceArtifacts.id));
+  }
+
+  private isScreenshotOf(recordId: number) {
+    return and(
+      eq(evidenceArtifacts.recordId, recordId),
+      eq(evidenceArtifacts.artifactType, SCREENSHOT_ARTIFACT_TYPE),
+    );
   }
 
   private async lockCreditHolderUntilCommit(

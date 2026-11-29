@@ -6,6 +6,7 @@ import {
   CapturedScreenshot,
   MediaRequestFailure,
   MediaScreenshotCapture,
+  MediaSessionClosing,
   MediaSessionInput,
   MediaSessionMetadata,
   MediaSessionOpening,
@@ -15,6 +16,7 @@ import {
 
 const INTERNAL_TOKEN_HEADER = 'x-internal-token';
 const MEDIA_UNAVAILABLE_STATUS: number = HttpStatus.SERVICE_UNAVAILABLE;
+const SESSION_ALREADY_CLOSED_STATUS: number = HttpStatus.NOT_FOUND;
 const MEDIA_UNAVAILABLE_MESSAGE = 'Serviço de mídia indisponível.';
 const SESSION_NOT_OPENED_MESSAGE =
   'Não foi possível abrir a sessão de captura.';
@@ -22,6 +24,8 @@ const SCREENSHOT_NOT_CAPTURED_MESSAGE = 'Não foi possível capturar a tela.';
 const PREVIEW_UNAVAILABLE_MESSAGE = 'Não foi possível obter a prévia.';
 const INPUT_NOT_APPLIED_MESSAGE =
   'Não foi possível aplicar a ação no navegador de captura.';
+const SESSION_NOT_CLOSED_MESSAGE =
+  'Não foi possível encerrar a sessão de captura.';
 
 interface MediaErrorBody {
   message?: unknown;
@@ -111,6 +115,23 @@ export class MediaSessionsClient implements MediaSessions {
     return { isApplied: true };
   }
 
+  async close(recordId: number): Promise<MediaSessionClosing> {
+    const response = await this.requestMedia(
+      'DELETE',
+      `/internal/sessions/${recordId}`,
+    );
+    const isSessionAlreadyClosed =
+      response?.status === SESSION_ALREADY_CLOSED_STATUS;
+    if (response?.ok || isSessionAlreadyClosed) {
+      return { isClosed: true };
+    }
+    const failure = await this.describeFailure(
+      response,
+      SESSION_NOT_CLOSED_MESSAGE,
+    );
+    return { isClosed: false, ...failure };
+  }
+
   private async requestSession(
     recordId: number,
     siteUrl: string,
@@ -130,7 +151,7 @@ export class MediaSessionsClient implements MediaSessions {
   }
 
   private async requestMedia(
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'DELETE',
     path: string,
     jsonBody?: object,
   ): Promise<Response | null> {

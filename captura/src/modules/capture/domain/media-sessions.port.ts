@@ -47,11 +47,15 @@ export type CaptureInput =
 export type MediaSessionInput =
   { isApplied: true } | ({ isApplied: false } & MediaRequestFailure);
 
+export type MediaSessionClosing =
+  { isClosed: true } | ({ isClosed: false } & MediaRequestFailure);
+
 export interface MediaSessions {
   open(recordId: number, siteUrl: string): Promise<MediaSessionOpening>;
   captureScreenshot(recordId: number): Promise<MediaScreenshotCapture>;
   preview(recordId: number): Promise<MediaSessionPreview>;
   sendInput(recordId: number, input: CaptureInput): Promise<MediaSessionInput>;
+  close(recordId: number): Promise<MediaSessionClosing>;
 }
 
 export interface EgressPolicy {
