@@ -8,12 +8,13 @@ import { EVIDENCE_ARTIFACTS_REPOSITORY } from './domain/evidence-artifacts.repos
 import { PrivateNetworkEgressPolicy } from './infrastructure/egress-policy';
 import { PolicyEnforcingEgressProxy } from './infrastructure/egress-proxy';
 import { EvidenceArtifactsRepositoryImpl } from './infrastructure/evidence-artifacts.repository.impl';
+import { InternalArtifactsController } from './infrastructure/internal-artifacts.controller';
 import { InternalSessionsController } from './infrastructure/internal-sessions.controller';
 import { InternalTokenGuard } from './infrastructure/internal-token.guard';
 
 @Module({
   imports: [MessagingModule],
-  controllers: [InternalSessionsController],
+  controllers: [InternalSessionsController, InternalArtifactsController],
   providers: [
     InternalTokenGuard,
     MediaService,

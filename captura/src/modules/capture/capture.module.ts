@@ -4,6 +4,7 @@ import { CaptureService } from './application/capture.service';
 import { SessionClosedConsumer } from './application/session-closed.consumer';
 import { CaptureScreenshotUseCase } from './application/use-cases/capture-screenshot.use-case';
 import { CompleteCaptureUseCase } from './application/use-cases/complete-capture.use-case';
+import { GetCaptureDetailsUseCase } from './application/use-cases/get-capture-details.use-case';
 import { GetCapturePreviewUseCase } from './application/use-cases/get-capture-preview.use-case';
 import { SendCaptureInputUseCase } from './application/use-cases/send-capture-input.use-case';
 import { ListCapturesUseCase } from './application/use-cases/list-captures.use-case';
@@ -30,6 +31,7 @@ import { CaptureRepositoryImpl } from './infrastructure/repositories/capture.rep
     GetCapturePreviewUseCase,
     SendCaptureInputUseCase,
     CompleteCaptureUseCase,
+    GetCaptureDetailsUseCase,
     SessionClosedConsumer,
     { provide: CAPTURE_REPOSITORY, useClass: CaptureRepositoryImpl },
     { provide: AUDIT_TRAIL, useClass: AuditTrailRepositoryImpl },

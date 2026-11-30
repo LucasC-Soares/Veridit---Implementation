@@ -24,6 +24,7 @@ import {
   MediaSessionMetadata,
   MediaSessionOpening,
   MediaSessions,
+  RecordArtifact,
 } from '../domain/media-sessions.port';
 import {
   CAPTURE_REPOSITORY,
@@ -45,6 +46,11 @@ export interface ClosedCaptureSession {
   closedAt: Date;
   failureReasonWithoutScreenshots: string;
   correlationId: string;
+}
+
+export interface CaptureRecordWithArtifacts {
+  record: ContentRecord;
+  artifacts: RecordArtifact[];
 }
 
 const CAPTURE_ALREADY_CLOSED_MESSAGE =
@@ -109,6 +115,18 @@ export class CaptureService {
       throw new NotFoundException('Registro não encontrado.');
     }
     return record;
+  }
+
+  async getWithArtifacts(
+    userId: number,
+    id: number,
+  ): Promise<CaptureRecordWithArtifacts> {
+    const record = await this.get(userId, id);
+    const listing = await this.mediaSessions.listArtifacts(record.id);
+    if (!listing.isListed) {
+      throw this.mediaFailureError(listing);
+    }
+    return { record, artifacts: listing.artifacts };
   }
 
   async captureScreenshot(

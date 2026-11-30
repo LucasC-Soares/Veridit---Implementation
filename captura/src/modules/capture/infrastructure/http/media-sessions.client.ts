@@ -4,6 +4,7 @@ import { ApiResponse } from '../../../../shared/types';
 import {
   CaptureInput,
   CapturedScreenshot,
+  MediaRecordArtifacts,
   MediaRequestFailure,
   MediaScreenshotCapture,
   MediaSessionClosing,
@@ -12,6 +13,7 @@ import {
   MediaSessionOpening,
   MediaSessionPreview,
   MediaSessions,
+  RecordArtifact,
 } from '../../domain/media-sessions.port';
 
 const INTERNAL_TOKEN_HEADER = 'x-internal-token';
@@ -26,6 +28,8 @@ const INPUT_NOT_APPLIED_MESSAGE =
   'Não foi possível aplicar a ação no navegador de captura.';
 const SESSION_NOT_CLOSED_MESSAGE =
   'Não foi possível encerrar a sessão de captura.';
+const ARTIFACTS_NOT_LISTED_MESSAGE =
+  'Não foi possível consultar os artefatos do registro.';
 
 interface MediaErrorBody {
   message?: unknown;
@@ -130,6 +134,22 @@ export class MediaSessionsClient implements MediaSessions {
       SESSION_NOT_CLOSED_MESSAGE,
     );
     return { isClosed: false, ...failure };
+  }
+
+  async listArtifacts(recordId: number): Promise<MediaRecordArtifacts> {
+    const response = await this.requestMedia(
+      'GET',
+      `/internal/records/${recordId}/artifacts`,
+    );
+    if (!response?.ok) {
+      const failure = await this.describeFailure(
+        response,
+        ARTIFACTS_NOT_LISTED_MESSAGE,
+      );
+      return { isListed: false, ...failure };
+    }
+    const body = (await response.json()) as ApiResponse<RecordArtifact[]>;
+    return { isListed: true, artifacts: body.data };
   }
 
   private async requestSession(

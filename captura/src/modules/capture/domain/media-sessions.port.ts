@@ -50,12 +50,27 @@ export type MediaSessionInput =
 export type MediaSessionClosing =
   { isClosed: true } | ({ isClosed: false } & MediaRequestFailure);
 
+export interface RecordArtifact {
+  id: number;
+  artifactType: string;
+  fileName: string;
+  sizeBytes: number;
+  sha256: string;
+  sourceUrl: string | null;
+  createdAt: string;
+}
+
+export type MediaRecordArtifacts =
+  | { isListed: true; artifacts: RecordArtifact[] }
+  | ({ isListed: false } & MediaRequestFailure);
+
 export interface MediaSessions {
   open(recordId: number, siteUrl: string): Promise<MediaSessionOpening>;
   captureScreenshot(recordId: number): Promise<MediaScreenshotCapture>;
   preview(recordId: number): Promise<MediaSessionPreview>;
   sendInput(recordId: number, input: CaptureInput): Promise<MediaSessionInput>;
   close(recordId: number): Promise<MediaSessionClosing>;
+  listArtifacts(recordId: number): Promise<MediaRecordArtifacts>;
 }
 
 export interface EgressPolicy {
