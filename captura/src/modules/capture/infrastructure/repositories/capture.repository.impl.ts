@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { DATABASE } from '../../../../database/database.module';
 import { Database, Transaction } from '../../../../database/database.types';
 import {
@@ -16,7 +16,9 @@ import {
 } from '../../domain/entities/content-record.entity';
 import {
   CaptureCompletion,
+  CaptureListPage,
   CaptureRepository,
+  ListedCaptureRecords,
   NotifiedCaptureFailure,
 } from '../../domain/repositories/capture.repository';
 
@@ -225,13 +227,36 @@ export class CaptureRepositoryImpl implements CaptureRepository {
     return this.toContentRecord(row);
   }
 
-  async listByUser(userId: number): Promise<ContentRecord[]> {
-    const rows = await this.db
-      .select()
-      .from(contentRecords)
-      .where(eq(contentRecords.userId, userId))
-      .orderBy(asc(contentRecords.createdAt));
-    return rows.map((row) => this.toContentRecord(row));
+  async listPageByUser(
+    userId: number,
+    page: CaptureListPage,
+  ): Promise<ListedCaptureRecords> {
+    const isOwnedByUser = eq(contentRecords.userId, userId);
+    const [rows, total] = await Promise.all([
+      this.db
+        .select({
+          id: contentRecords.id,
+          title: contentRecords.title,
+          status: contentRecords.status,
+          startedAt: contentRecords.startedAt,
+          finishedAt: contentRecords.finishedAt,
+          screenshotCount: this.db.$count(
+            evidenceArtifacts,
+            this.isScreenshotOf(contentRecords.id),
+          ),
+        })
+        .from(contentRecords)
+        .where(isOwnedByUser)
+        .orderBy(desc(contentRecords.createdAt), desc(contentRecords.id))
+        .limit(page.limit)
+        .offset(page.offset),
+      this.db.$count(contentRecords, isOwnedByUser),
+    ]);
+    const records = rows.map((row) => ({
+      ...row,
+      status: row.status as CaptureStatus,
+    }));
+    return { records, total };
   }
 
   async update(record: ContentRecord): Promise<ContentRecord> {
@@ -313,7 +338,7 @@ export class CaptureRepositoryImpl implements CaptureRepository {
       .orderBy(asc(evidenceArtifacts.createdAt), asc(evidenceArtifacts.id));
   }
 
-  private isScreenshotOf(recordId: number) {
+  private isScreenshotOf(recordId: number | typeof contentRecords.id) {
     return and(
       eq(evidenceArtifacts.recordId, recordId),
       eq(evidenceArtifacts.artifactType, SCREENSHOT_ARTIFACT_TYPE),

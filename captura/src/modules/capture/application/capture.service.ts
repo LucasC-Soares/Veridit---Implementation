@@ -28,6 +28,7 @@ import {
 import {
   CAPTURE_REPOSITORY,
   CaptureRepository,
+  ListedCaptureRecords,
 } from '../domain/repositories/capture.repository';
 import {
   USERS_DIRECTORY,
@@ -90,8 +91,16 @@ export class CaptureService {
     return this.saveSessionMetadata(record, opening.metadata);
   }
 
-  async list(userId: number) {
-    return this.repository.listByUser(userId);
+  async list(
+    userId: number,
+    page: number,
+    limit: number,
+  ): Promise<ListedCaptureRecords> {
+    const recordsBeforePage = (page - 1) * limit;
+    return this.repository.listPageByUser(userId, {
+      offset: recordsBeforePage,
+      limit,
+    });
   }
 
   async get(userId: number, id: number) {

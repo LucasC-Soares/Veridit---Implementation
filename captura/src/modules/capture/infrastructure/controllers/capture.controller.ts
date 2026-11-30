@@ -7,6 +7,7 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Query,
   StreamableFile,
   UseGuards,
 } from '@nestjs/common';
@@ -19,11 +20,13 @@ import {
 import {
   CaptureInputDto,
   CreateCaptureDto,
+  ListCapturesQueryDto,
 } from '../../application/dtos/capture.dto';
 import { CaptureService } from '../../application/capture.service';
 import { CaptureScreenshotUseCase } from '../../application/use-cases/capture-screenshot.use-case';
 import { CompleteCaptureUseCase } from '../../application/use-cases/complete-capture.use-case';
 import { GetCapturePreviewUseCase } from '../../application/use-cases/get-capture-preview.use-case';
+import { ListCapturesUseCase } from '../../application/use-cases/list-captures.use-case';
 import { SendCaptureInputUseCase } from '../../application/use-cases/send-capture-input.use-case';
 import { StartCaptureUseCase } from '../../application/use-cases/start-capture.use-case';
 import { CaptureInput } from '../../domain/media-sessions.port';
@@ -35,6 +38,7 @@ export class CaptureController {
   constructor(
     private readonly captures: CaptureService,
     private readonly startCaptureUseCase: StartCaptureUseCase,
+    private readonly listCapturesUseCase: ListCapturesUseCase,
     private readonly captureScreenshotUseCase: CaptureScreenshotUseCase,
     private readonly getCapturePreviewUseCase: GetCapturePreviewUseCase,
     private readonly sendCaptureInputUseCase: SendCaptureInputUseCase,
@@ -50,8 +54,11 @@ export class CaptureController {
   }
 
   @Get()
-  list(@CurrentUser() user: AuthenticatedUser) {
-    return this.captures.list(user.id);
+  list(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: ListCapturesQueryDto,
+  ) {
+    return this.listCapturesUseCase.execute(user.id, query);
   }
 
   @Get(':id')

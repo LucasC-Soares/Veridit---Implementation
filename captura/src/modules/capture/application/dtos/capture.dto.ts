@@ -1,8 +1,12 @@
+import { Type } from 'class-transformer';
 import {
   IsIn,
+  IsInt,
   IsNumber,
+  IsOptional,
   IsString,
   IsUrl,
+  Max,
   MaxLength,
   Min,
   MinLength,
@@ -11,6 +15,11 @@ import {
 import { CaptureInput } from '../../domain/media-sessions.port';
 
 const ALLOWED_SITE_PROTOCOLS = ['http', 'https'];
+
+const FIRST_PAGE = 1;
+const MIN_PAGE_SIZE = 1;
+const DEFAULT_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 50;
 
 const CAPTURE_INPUT_KINDS: CaptureInput['kind'][] = [
   'click',
@@ -44,6 +53,21 @@ export class CreateCaptureDto {
   @IsUrl({ require_protocol: true, protocols: ALLOWED_SITE_PROTOCOLS })
   @MaxLength(2048)
   siteUrl!: string;
+}
+
+export class ListCapturesQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(FIRST_PAGE)
+  page: number = FIRST_PAGE;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(MIN_PAGE_SIZE)
+  @Max(MAX_PAGE_SIZE)
+  limit: number = DEFAULT_PAGE_SIZE;
 }
 
 export class CaptureInputDto {

@@ -6,6 +6,7 @@ import { CaptureScreenshotUseCase } from './application/use-cases/capture-screen
 import { CompleteCaptureUseCase } from './application/use-cases/complete-capture.use-case';
 import { GetCapturePreviewUseCase } from './application/use-cases/get-capture-preview.use-case';
 import { SendCaptureInputUseCase } from './application/use-cases/send-capture-input.use-case';
+import { ListCapturesUseCase } from './application/use-cases/list-captures.use-case';
 import { StartCaptureUseCase } from './application/use-cases/start-capture.use-case';
 import { AUDIT_TRAIL } from './domain/audit-trail.port';
 import { EGRESS_POLICY, MEDIA_SESSIONS } from './domain/media-sessions.port';
@@ -24,6 +25,7 @@ import { CaptureRepositoryImpl } from './infrastructure/repositories/capture.rep
     AccessTokenGuard,
     CaptureService,
     StartCaptureUseCase,
+    ListCapturesUseCase,
     CaptureScreenshotUseCase,
     GetCapturePreviewUseCase,
     SendCaptureInputUseCase,
