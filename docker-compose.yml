@@ -154,6 +154,7 @@ services:
       PORT: 3001
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN is required}
+      ACCESS_SERVICE_URL: http://acesso:3001
       DATABASE_URL: postgres://veridit:veridit@postgres:5432/veridit
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-veridit}:${RABBITMQ_PASSWORD:-veridit}@rabbitmq:5672
       OBJECT_STORAGE_PATH: /var/lib/veridit/storage

@@ -2,15 +2,23 @@ import { Module } from '@nestjs/common';
 import { MessagingModule } from '../../shared/infrastructure/messaging/messaging.module';
 import { CaptureSessionManager } from './application/capture-session.manager';
 import { MediaService } from './application/media.service';
+import { PostprocessingConsumer } from './application/postprocessing.consumer';
+import {
+  RECORD_REPORT_TEMPLATE,
+  RecordReportService,
+} from './application/record-report.service';
 import { EGRESS_POLICY } from './domain/egress-policy.port';
 import { EGRESS_PROXY } from './domain/egress-proxy.port';
 import { EVIDENCE_ARTIFACTS_REPOSITORY } from './domain/evidence-artifacts.repository';
+import { USERS_DIRECTORY } from './domain/users-directory.port';
 import { PrivateNetworkEgressPolicy } from './infrastructure/egress-policy';
 import { PolicyEnforcingEgressProxy } from './infrastructure/egress-proxy';
 import { EvidenceArtifactsRepositoryImpl } from './infrastructure/evidence-artifacts.repository.impl';
+import { UsersDirectoryClient } from './infrastructure/http/users-directory.client';
 import { InternalArtifactsController } from './infrastructure/internal-artifacts.controller';
 import { InternalSessionsController } from './infrastructure/internal-sessions.controller';
 import { InternalTokenGuard } from './infrastructure/internal-token.guard';
+import { RecordReportHtmlTemplate } from './infrastructure/templates/record-report.template';
 
 @Module({
   imports: [MessagingModule],
@@ -26,6 +34,10 @@ import { InternalTokenGuard } from './infrastructure/internal-token.guard';
       provide: EVIDENCE_ARTIFACTS_REPOSITORY,
       useClass: EvidenceArtifactsRepositoryImpl,
     },
+    RecordReportService,
+    PostprocessingConsumer,
+    { provide: USERS_DIRECTORY, useClass: UsersDirectoryClient },
+    { provide: RECORD_REPORT_TEMPLATE, useClass: RecordReportHtmlTemplate },
   ],
 })
 export class MediaModule {}

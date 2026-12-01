@@ -177,6 +177,10 @@ export class CaptureRepositoryImpl implements CaptureRepository {
           payload: {
             recordId: completedRecord.id,
             userId: completedRecord.userId,
+            title: completedRecord.title,
+            siteUrl: completedRecord.siteUrl,
+            startedAt: completedRecord.startedAt?.toISOString() ?? null,
+            finishedAt: completion.finishedAt.toISOString(),
           },
           correlationId: completion.correlationId,
         },
