@@ -19,6 +19,10 @@ Este documento reúne as **Architecture Decision Records (ADRs)** do Veridit. Ca
 | [ADR-011](ADR-011-emails-transacionais.md) | Envio de Emails Transacionais | Define o envio assíncrono de emails por SMTP, com Nodemailer e provedor transacional. |
 | [ADR-012](ADR-012-implantacao-docker-compose.md) | Implantação e Ambiente de Execução | Define Docker Compose como estratégia de implantação e execução do ambiente da primeira versão. |
 | [ADR-013](ADR-013-observabilidade.md) | Observabilidade | Define logs estruturados, métricas, painéis, alertas e health checks para monitoramento do sistema. |
+| [ADR-014](ADR-014-organizacoes-e-papeis.md) | Organizações e Papéis Organizacionais | Define organizações e os papéis administrador, registrador e consultor, com autorização por papel e por organização no gateway (REQ16). |
+| [ADR-015](ADR-015-compartilhamento-creditos-evidencias.md) | Compartilhamento de Créditos e Evidências | Define que créditos e evidências dos membros pertencem à organização, usando o mesmo livro-razão e registrando o membro que agiu (REQ17). |
+| [ADR-016](ADR-016-recusa-isolamento-por-organizacao.md) | Recusa do REQ18 — Isolamento de Dados por Organização | Recusa o REQ18 por falta de tempo e porque exigiria reestruturar a camada de dados e a implantação da aplicação. |
+| [ADR-017](ADR-017-recusa-implantacao-on-premises.md) | Recusa do REQ19 — Implantação On-Premises | Recusa o REQ19 por falta de tempo e porque exigiria reestruturar a implantação, a operação e a garantia de validade das evidências. |
 
 ## Criação de novas ADRs
 

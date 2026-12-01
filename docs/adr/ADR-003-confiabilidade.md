@@ -1,10 +1,10 @@
-# ADR-003 — Priorizar Confiabilidade como Característica Arquitetural (rev1)
+# ADR-003 — Priorizar Confiabilidade como Característica Arquitetural (rev2)
 
-**Status:** Proposto | **Data:** 20/10/2026 | **Autor(es):** Equipe ___
+**Status:** Proposto | **Data:** 01/12/2026 | **Autor(es):** Equipe ___
 
-**Revisa:** ADR-003 de 13/10/2026 (versão original preservada no histórico do repositório).
+**Revisa:** ADR-003 rev1 de 20/10/2026.
 
-**Requisitos/restrições relacionados:** REQ08–REQ11 (captura no momento em que o conteúdo está disponível); REQ05–REQ07 (compra de créditos); REQ07, REQ10, REQ11 (confirmações por email); REQ14–REQ15; Apêndice A (status do registro); ADR-001; ADR-002; ADR-007; ADR-009; ADR-013.
+**Requisitos/restrições relacionados:** REQ08–REQ11 (captura no momento em que o conteúdo está disponível), REQ05–REQ07 (compra de créditos), REQ07, REQ10, REQ11 (confirmações por email), REQ14–REQ15, Apêndice A (status do registro), ADR-001, ADR-002, ADR-007, ADR-009, ADR-013, ADR-015 (créditos da organização).
 
 ## Contexto
 
@@ -17,7 +17,7 @@ Tratar confiabilidade como driver arquitetural, com as seguintes medidas:
 - Serviços implantados e falhando de forma independente (ADR-001).
 - **Transactional outbox:** toda mensagem é gravada na mesma transação da mudança de estado e publicada por um relay, eliminando a perda entre commit e publicação (ADR-009).
 - **Mensageria durável** com retentativa exponencial e DLQ para pós-processamento (hash, relatório, ZIP) e emails; consumers idempotentes (ADR-009).
-- **Captura sem retentativa automática:** o vídeo é gravado em segmentos persistidos continuamente, preservando o que já foi capturado; em falha técnica, o registro recebe status "falhou", o crédito é estornado (ADR-002) e o usuário é notificado para iniciar nova captura.
+- **Captura sem retentativa automática:** o vídeo é gravado em segmentos persistidos continuamente, preservando o que já foi capturado. Em falha técnica, o registro recebe status "falhou", o crédito volta para o mesmo titular do débito, usuário ou organização (ADR-002, ADR-015), e o membro que iniciou o registro é avisado para fazer nova captura.
 - Health checks, métricas e alertas (ADR-013); **degradação graciosa** — falha de notificação não afeta registro nem créditos, e a confirmação é reprocessada.
 - **Pontos únicos de falha mitigados:** backup do PostgreSQL com recuperação point-in-time e réplica standby; ao menos duas instâncias do gateway.
 
@@ -51,6 +51,12 @@ Tratar confiabilidade como driver arquitetural, com as seguintes medidas:
 **Mitigações:** idempotência por chave de operação nos consumers; alertas de DLQ e de outbox pendente (ADR-013); política de retentativa documentada (ADR-009); mensagem clara ao usuário em caso de falha.
 
 ## Alterações em relação à versão anterior
+
+**rev2 (01/12/2026):**
+
+- Estorno de captura falha direcionado ao titular do débito (usuário ou organização), com notificação ao membro que iniciou o registro (REQ17, ADR-015).
+
+**rev1 (20/10/2026):**
 
 - Adicionado transactional outbox (corrige perda possível entre commit e publicação).
 - Retentativa automática restrita ao pós-processamento; política de falha de captura com estorno.

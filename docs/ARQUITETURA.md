@@ -44,6 +44,7 @@ Priorizadas a partir dos requisitos, das decisões D1/D2 e do atributo de qualid
 - Mensageria assíncrona com transactional outbox.
 - Microkernel apenas internamente, nos adaptadores de pagamento.
 - Serviços: Acesso, Créditos/Pagamento, Captura/Registro, Mídia e Notificação.
+- REQ16 e REQ17 (organizações, papéis e compartilhamento) foram aceitos e usam os serviços existentes (ADR-014, ADR-015). REQ18 (banco dedicado por organização) e REQ19 (on-premises) foram recusados (ADR-016, ADR-017).
 
 ### Matriz ponderada
 
@@ -86,9 +87,9 @@ A margem sobre Microkernel e Camadas é pequena; a decisão é sensível aos pes
 
 | ADR | Característica | Decisão central |
 |-----|----------------|-----------------|
-| ADR-002 (rev1) | Integridade (5) | Livro-razão de créditos ACID no PostgreSQL; hash SHA-256 em streaming na origem; trilha de auditoria append-only com encadeamento de hashes; pagamento externo por webhook idempotente + reconciliação. |
-| ADR-003 (rev1) | Confiabilidade (4) | Serviços com falha independente; transactional outbox; filas duráveis com retentativa exponencial e DLQ; consumers idempotentes; captura sem retentativa automática (segmentos preservados + estorno). |
-| ADR-004 (rev1) | Segurança (3) | Auth centralizada no gateway com refresh token revogável; Argon2id; TLS; criptografia em repouso com índice cego; autorização por dono do recurso; proxy de egress contra SSRF. |
+| ADR-002 (rev2) | Integridade (5) | Livro-razão de créditos ACID no PostgreSQL (titular usuário ou organização, ADR-015), hash SHA-256 em streaming na origem, trilha de auditoria append-only com encadeamento de hashes, pagamento externo por webhook idempotente + reconciliação. |
+| ADR-003 (rev2) | Confiabilidade (4) | Serviços com falha independente, transactional outbox, filas duráveis com retentativa exponencial e DLQ, consumers idempotentes, captura sem retentativa automática (segmentos preservados + estorno ao titular do débito). |
+| ADR-004 (rev2) | Segurança (3) | Auth centralizada no gateway com refresh token revogável, Argon2id, TLS, criptografia em repouso com índice cego, autorização por dono/organização com papéis (ADR-014), proxy de egress contra SSRF. |
 | ADR-005 (rev1) | Desempenho (3) | Sessões de captura em workers dedicados com streaming WebSocket adaptativo; pós-processamento assíncrono por fila; cache e paginação; controle de admissão visível ao usuário. |
 
 ---
@@ -99,12 +100,12 @@ A margem sobre Microkernel e Camadas é pequena; a decisão é sensível aos pes
 |------------|------------------|------------|
 | Frontend Web | Interface React/TypeScript: cadastro, login, dashboard, registro, detalhes, relatório e ZIP. | REQ01–REQ15 |
 | API Gateway | Entrada única; autenticação/autorização centralizada; roteamento; rate limiting; TLS. | REQ01–REQ04 |
-| Serviço de Acesso | Cadastro, login, logout, recuperação de senha; emissão e validação de tokens; RBAC. | REQ01–REQ04; D1 |
-| Serviço de Créditos/Pagamento | Pacotes, pedidos, livro-razão, adaptadores Mercado Pago/PIX, webhooks e reconciliação. | REQ05–REQ07; D2 |
-| Serviço de Captura/Registro | Orquestra o registro: metadados, status, débito e estorno de crédito, sessão, listagem e detalhes. | REQ08–REQ13 |
+| Serviço de Acesso | Cadastro, login, logout, recuperação de senha, emissão e validação de tokens, RBAC, gestão de organizações, membros e papéis (ADR-014). | REQ01–REQ04, REQ16, D1, D3 |
+| Serviço de Créditos/Pagamento | Pacotes, pedidos, livro-razão (por usuário ou organização), adaptadores Mercado Pago/PIX, webhooks e reconciliação. | REQ05–REQ07, REQ17, D2, ADR-015 |
+| Serviço de Captura/Registro | Orquestra o registro: metadados, status, débito e estorno de crédito, sessão, listagem e detalhes, com visibilidade por organização. | REQ08–REQ13, REQ17 |
 | Serviço de Mídia | Sessões de navegador remoto (Playwright) e workers de pós-processamento: hash, relatório e ZIP. | REQ08–REQ11, REQ14, REQ15 |
 | Serviço de Notificação | Emails transacionais via SMTP com Nodemailer. | REQ02, REQ07, REQ10, REQ11 |
-| PostgreSQL | Fonte única de verdade; transações ACID; esquema por serviço; auditoria append-only. | Todos |
+| PostgreSQL | Fonte única de verdade, transações ACID, esquema por serviço, auditoria append-only. Um só banco para todas as organizações (REQ18 recusado, ADR-016). | Todos |
 | RabbitMQ | Desacoplamento assíncrono; outbox transacional; retentativa exponencial; DLQ. | REQ07–REQ11, REQ14, REQ15 |
 | Armazenamento de objetos (S3/MinIO) | Imagens, vídeos, HAR e ZIPs; versionamento, Object Lock e criptografia em repouso. | REQ08–REQ11, REQ15 |
 | Proxy de Egress | Saída controlada do navegador de captura; bloqueio de IPs privados (SSRF). | REQ08; ADR-004 |
@@ -148,9 +149,9 @@ flowchart LR
 ## 6. Especificação interna dos componentes críticos
 
 ### API Gateway
-- **AuthFilter:** valida access token JWT (15 min) e injeta o contexto do usuário.
+- **AuthFilter:** valida access token JWT (15 min) e injeta o contexto do usuário (`user_id`, `org_id`, papel).
 - **RefreshHandler:** refresh token opaco, rotacionado e revogável.
-- **ResourceOwnerGuard:** verifica se o usuário é dono do recurso (contra IDOR).
+- **ResourceOwnerGuard / OrgOrOwnerGuard:** verifica se o usuário é dono do recurso ou membro da organização dona (contra IDOR) e confere o papel organizacional (ADR-014).
 - **Router:** encaminha para o serviço de domínio correto.
 - **RateLimiter:** protege login e recuperação de senha contra tentativas em massa.
 - **TLS terminator.**
@@ -158,17 +159,17 @@ flowchart LR
 ### Serviço de Créditos/Pagamento
 - **PackageSelector:** lista pacotes (básico, médio, premium).
 - **PaymentAdapter:** interface substituível (microkernel) para Mercado Pago e PIX.
-- **CreditLedger:** cada concessão, débito e estorno é um lançamento imutável; saldo derivado.
+- **CreditLedger:** cada concessão, débito e estorno é um lançamento imutável, e o saldo é derivado. Suporta créditos individuais (`user_id`) e da organização (`org_id`) (ADR-015).
 - **WebhookHandler:** valida assinatura, reconsulta status na API do provedor e processa de forma idempotente.
 - **ReconciliationJob:** concilia pagamentos pendentes a cada 15 min.
 - **AuditLogger:** registra cada ação na trilha append-only.
 
 ### Serviço de Captura/Registro
-- **CaptureOrchestrator:** debita crédito e solicita sessão ao Serviço de Mídia.
+- **CaptureOrchestrator:** debita crédito (da organização ou do usuário) e solicita sessão ao Serviço de Mídia.
 - **MetadataWriter:** grava título, URL, data/hora início/fim, status, user-agent, viewport.
 - **StatusUpdater:** atualiza o status e publica evento no outbox.
 - **FailureHandler:** em falha de captura, marca "falhou", estorna crédito e notifica o usuário.
-- **ListingService:** listagem e detalhes com cache e paginação.
+- **ListingService:** listagem e detalhes com cache e paginação, filtrados por organização para membros (ADR-015).
 
 ### Serviço de Mídia
 - **SessionManager:** abre Chromium por sessão em contexto isolado, com gravação de vídeo e HAR.
@@ -180,10 +181,10 @@ flowchart LR
 
 ### PostgreSQL
 - **Schema:** esquemas separados por serviço (acesso, créditos, captura, mídia, notificação).
-- **CreditLedger:** tabela de lançamentos imutáveis.
+- **CreditLedger:** tabela de lançamentos imutáveis, com coluna `org_id` opcional para créditos da organização (ADR-015).
 - **AuditTable:** append-only; o usuário da aplicação só tem `INSERT`; cada linha guarda o hash da anterior.
 - **Outbox:** tabela pequena e transitória para publicação no RabbitMQ.
-- **Indexes:** índices para desempenho de leitura (REQ12).
+- **Indexes:** índices para desempenho de leitura (REQ12) e índices em `org_id` para listagem e saldo da organização.
 
 ---
 
@@ -202,12 +203,14 @@ veridit/
 ├── acesso/
 │   ├── cadastro/
 │   ├── login/
-│   └── token/
+│   ├── token/
+│   ├── organizacoes/        (gestão de organizações, membros e papéis, ADR-014)
+│   └── papeis/
 ├── creditos/
 │   ├── pacotes/
 │   ├── pedidos/
-│   ├── ledger/
-│   ├── adapters/          (microkernel de pagamento)
+│   ├── ledger/              (org_id opcional, ADR-015)
+│   ├── adapters/            (microkernel de pagamento)
 │   └── reconciliation/
 ├── captura/
 │   ├── orchestrator/
@@ -215,11 +218,11 @@ veridit/
 │   ├── listing/
 │   └── status/
 ├── midia/
-│   ├── session/           (Playwright)
+│   ├── session/             (Playwright)
 │   ├── screencast/
 │   ├── hash/
 │   ├── upload/
-│   └── postprocess/       (relatório, ZIP)
+│   └── postprocess/         (relatório, ZIP)
 ├── notificacao/
 │   ├── email/
 │   └── templates/
@@ -258,7 +261,8 @@ veridit/
 | Segurança | Argon2id + refresh token revogável | Proteger credenciais e permitir logout efetivo. |
 | Segurança | TLS obrigatório | Proteger dados em trânsito. |
 | Segurança | Criptografia em repouso + índice cego | Proteger dados sensíveis (LGPD). |
-| Segurança | Autorização por dono do recurso | Impedir IDOR. |
+| Segurança | Autorização por dono do recurso / organização | Impedir IDOR. Membros da organização acessam os recursos dela (ADR-015). |
+| Segurança | Papéis organizacionais (admin, registrador, consultor) | Controlar ações por papel dentro da organização (ADR-014). |
 | Segurança | Proxy de egress com bloqueio de IPs privados | Neutralizar SSRF na captura. |
 | Segurança | Trilha de acesso aos registros | Auditar quem acessou a evidência e quando. |
 | Desempenho | Sessões de captura em workers dedicados | Isolar carga sensível à latência. |
@@ -275,10 +279,10 @@ veridit/
 
 | ADR | Título | Tema | Status |
 |-----|--------|------|--------|
-| ADR-001 (rev1) | Estilo Arquitetural do Veridit | Service-Based | Proposto |
-| ADR-002 (rev1) | Priorizar Integridade | Integridade (5) | Proposto |
-| ADR-003 (rev1) | Priorizar Confiabilidade | Confiabilidade (4) | Proposto |
-| ADR-004 (rev1) | Priorizar Segurança | Segurança (3) | Proposto |
+| ADR-001 (rev2) | Estilo Arquitetural do Veridit | Service-Based | Proposto |
+| ADR-002 (rev2) | Priorizar Integridade | Integridade (5) | Proposto |
+| ADR-003 (rev2) | Priorizar Confiabilidade | Confiabilidade (4) | Proposto |
+| ADR-004 (rev2) | Priorizar Segurança | Segurança (3) | Proposto |
 | ADR-005 (rev1) | Priorizar Desempenho | Desempenho (3) | Proposto |
 | ADR-006 | Linguagem e Stack | TypeScript / Node / NestJS / React | Proposto |
 | ADR-007 | Tecnologia de Captura | Playwright, navegador remoto interativo | Proposto |
@@ -288,6 +292,10 @@ veridit/
 | ADR-011 | Envio de Emails Transacionais | SMTP / Nodemailer / Mailpit | Proposto |
 | ADR-012 | Implantação e Ambiente | Docker Compose | Proposto |
 | ADR-013 | Observabilidade | Logs JSON + Prometheus + Grafana | Proposto |
+| ADR-014 | Organizações e Papéis | Admin, registrador e consultor, com autorização por papel e organização (REQ16) | Proposto |
+| ADR-015 | Compartilhamento de Créditos e Evidências | Saldo e evidências da organização no mesmo livro-razão (REQ17) | Proposto |
+| ADR-016 | Recusa do REQ18 | Banco dedicado por organização recusado | Proposto |
+| ADR-017 | Recusa do REQ19 | Implantação on-premises recusada | Proposto |
 
 **Formato de cada ADR:** Contexto, Decisão, Alternativas Consideradas, Justificativa, Cenários de Qualidade, Consequências, Requisitos/restrições relacionados.
 
@@ -310,5 +318,7 @@ veridit/
 | T11 — Relatório | REQ14 | Relatório com campos do Apêndice A. |
 | T12 — Download ZIP | REQ15 | Geração assíncrona e download do ZIP. |
 | T13 — Perfil/Configurações | REQ01, D1 | Dados do usuário; evolução para empresas. |
+| T14 — Gestão de Organização | REQ16, D3 | Listar membros, convidar, atribuir papéis (admin, registrador, consultor). |
+| T15 — Saldo da Organização | REQ17, D3 | Visualizar saldo de créditos da organização e histórico de compras e consumo. |
 
 **Fluxo principal:** T01 → T02 → T04 → T05 → T06 → T07 → T08 → T09 → T10 → T11/T12

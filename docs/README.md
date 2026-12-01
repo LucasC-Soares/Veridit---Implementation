@@ -24,26 +24,32 @@ A prioridade de cada requisito é classificada como:
 
 ### Resumo
 
-| ID | Requisito | Prioridade | Decisões |
-|----|-----------|------------|----------|
-| REQ 01 | Cadastrar Usuário | Alta | D1 |
-| REQ 02 | Recuperar Senha | Média | — |
-| REQ 03 | Logar no Sistema | Alta | — |
-| REQ 04 | Sair do Sistema | Alta | — |
-| REQ 05 | Comprar Créditos | Alta | D2 |
-| REQ 06 | Efetuar Pagamento de Créditos | Alta | — |
-| REQ 07 | Confirmar pagamento por email | Alta | — |
-| REQ 08 | Iniciar Registro de conteúdo | Alta | — |
-| REQ 09 | Concluir gravação de conteúdo | Alta | — |
-| REQ 10 | Confirmar gravação de conteúdo por email | Alta | — |
-| REQ 11 | Concluir captura de Tela | Alta | — |
-| REQ 11 | Confirmar captura de tela por email | Alta | — |
-| REQ 12 | Listar Registros realizados | Alta | — |
-| REQ 13 | Visualizar Detalhes dos Registros realizados | Alta | — |
-| REQ 14 | Gerar Relatório do Registro realizado | Alta | — |
-| REQ 15 | Gerar Arquivo zip do Registro realizado | Alta | — |
+| ID | Requisito | Prioridade | Decisões | Situação |
+|----|-----------|------------|----------|----------|
+| REQ 01 | Cadastrar Usuário | Alta | D1 | Aceito |
+| REQ 02 | Recuperar Senha | Média | — | Aceito |
+| REQ 03 | Logar no Sistema | Alta | — | Aceito |
+| REQ 04 | Sair do Sistema | Alta | — | Aceito |
+| REQ 05 | Comprar Créditos | Alta | D2 | Aceito |
+| REQ 06 | Efetuar Pagamento de Créditos | Alta | — | Aceito |
+| REQ 07 | Confirmar pagamento por email | Alta | — | Aceito |
+| REQ 08 | Iniciar Registro de conteúdo | Alta | — | Aceito |
+| REQ 09 | Concluir gravação de conteúdo | Alta | — | Aceito |
+| REQ 10 | Confirmar gravação de conteúdo por email | Alta | — | Aceito |
+| REQ 11 | Concluir captura de Tela | Alta | — | Aceito |
+| REQ 11 | Confirmar captura de tela por email | Alta | — | Aceito |
+| REQ 12 | Listar Registros realizados | Alta | — | Aceito |
+| REQ 13 | Visualizar Detalhes dos Registros realizados | Alta | — | Aceito |
+| REQ 14 | Gerar Relatório do Registro realizado | Alta | — | Aceito |
+| REQ 15 | Gerar Arquivo zip do Registro realizado | Alta | — | Aceito |
+| REQ 16 | Papéis organizacionais | Alta | D3 | Aceito |
+| REQ 17 | Compartilhamento de créditos e evidências | Alta | D3 | Aceito |
+| REQ 18 | Isolamento de dados por organização | Alta | D4 | Recusado |
+| REQ 19 | Implantação on-premises | Alta | D5 | Recusado |
 
 > **Nota:** o documento original possui dois requisitos numerados como REQ 11. A numeração foi mantida como no original.
+>
+> **Situação:** REQ 01–REQ 15 são os requisitos originais (aceitos). Dos requisitos adicionados posteriormente, REQ 16 e REQ 17 foram aceitos ([ADR-014](adr/ADR-014-organizacoes-e-papeis.md), [ADR-015](adr/ADR-015-compartilhamento-creditos-evidencias.md)). REQ 18 e REQ 19 foram recusados ([ADR-016](adr/ADR-016-recusa-isolamento-por-organizacao.md), [ADR-017](adr/ADR-017-recusa-implantacao-on-premises.md)).
 
 ### Detalhamento
 
@@ -145,6 +151,38 @@ O sistema deve gerar um arquivo zip para download com os arquivos capturados dur
 
 - **Prioridade:** Alta
 
+#### REQ 16 – Papéis organizacionais
+
+O sistema deve permitir que cada organização possua múltiplos papéis: membro registrador (realiza registros de conteúdo) e membro consultor (acesso apenas para consulta de registros e evidências). A atribuição de papéis é gerenciada pelo administrador da organização.
+
+- **Decisões registradas:** D3
+- **Prioridade:** Alta
+- **Situação:** Aceito. Ver [ADR-014](adr/ADR-014-organizacoes-e-papeis.md)
+
+#### REQ 17 – Compartilhamento de créditos e evidências
+
+O sistema deve permitir que créditos adquiridos e evidências registradas sejam compartilhados entre os usuários de uma mesma organização, respeitando os papéis definidos (REQ16).
+
+- **Decisões registradas:** D3
+- **Prioridade:** Alta
+- **Situação:** Aceito. Ver [ADR-015](adr/ADR-015-compartilhamento-creditos-evidencias.md)
+
+#### REQ 18 – Isolamento de dados por organização
+
+Os dados de cada organização devem permanecer isolados dos dados das demais organizações. Instituições públicas exigem que seus dados não fiquem no mesmo banco de dados de outras organizações. Para usuários individuais e pequenos escritórios, o custo de operação por cliente deve permanecer próximo do custo atual.
+
+- **Decisões registradas:** D4
+- **Prioridade:** Alta
+- **Situação:** Recusado por falta de tempo e porque exigiria reestruturar toda a aplicação. A camada de dados dos serviços, as migrações, o backup e a implantação foram feitos para um único banco compartilhado. Ver [ADR-016](adr/ADR-016-recusa-isolamento-por-organizacao.md).
+
+#### REQ 19 – Implantação on-premises
+
+Algumas instituições exigirão que o sistema rode em sua própria infraestrutura, operado pela equipe de TI local. As evidências geradas nessas instalações devem ter a mesma validade jurídica das geradas no ambiente do Veridit, e não deve ser necessário manter versões distintas do software.
+
+- **Decisões registradas:** D5
+- **Prioridade:** Alta
+- **Situação:** Recusado por falta de tempo e porque exigiria reestruturar a aplicação. Configuração, implantação, operação e a garantia de validade das evidências foram feitas para um único ambiente operado pelo Veridit. Ver [ADR-017](adr/ADR-017-recusa-implantacao-on-premises.md).
+
 ## 3. Atributos de Qualidade
 
 - **Segurança:** o sistema deve permitir o acesso apenas por usuários cadastrados.
@@ -155,6 +193,9 @@ Principais decisões consideradas com base nos requisitos do produto.
 
 - **D1.** O sistema deve permitir o cadastro de advogados, usuários comuns e empresas. Na primeira versão do sistema, apenas advogados e usuários comuns serão cadastrados.
 - **D2.** O sistema deve permitir a escolha do pacote de créditos pelo usuário. Na primeira versão do sistema, os pacotes básico, médio e premium são oferecidos.
+- **D3.** O sistema deve suportar organizações com múltiplos membros e papéis (registrador e consultor). Créditos e evidências pertencem à organização e podem ser acessados por seus membros conforme o papel atribuído.
+- **D4.** O sistema deve isolar os dados de cada organização. Instituições públicas exigem banco de dados dedicado. Usuários individuais e pequenos escritórios podem compartilhar infraestrutura com isolamento lógico para manter custos baixos. *(Recusada junto com o REQ 18, ver ADR-016.)*
+- **D5.** O sistema deve suportar implantação on-premises na infraestrutura do cliente, com a mesma base de código e a mesma validade jurídica das evidências produzidas no ambiente gerenciado pelo Veridit. *(Recusada junto com o REQ 19, ver ADR-017.)*
 
 ## Apêndice A — Campos das Entidades
 
@@ -168,6 +209,8 @@ Principais decisões consideradas com base nos requisitos do produto.
 | Registros realizados | Título, data/hora início, data/hora fim, detalhes, status |
 | Detalhes dos registros | id gerado pelo sistema, título, data/hora início, data/hora fim, tipos de dados registrados, informações dos dados (número de imagens e vídeos), usuário responsável pelo registro |
 | Relatório do registro de conteúdo | Título, id gerado pelo sistema, usuário, CPF, id do registro gerado pelo sistema, data/hora início, data/hora fim, duração, imagens capturadas, site da imagem, URL do site navegado, nome do arquivo gerado pelo sistema, tamanho do arquivo |
+| Organização | Nome, CNPJ, tipo (pública, privada, escritório), administrador responsável |
+| Membro da organização | Usuário vinculado, organização, papel (registrador, consultor), data de ingresso |
 
 ## Implementação
 

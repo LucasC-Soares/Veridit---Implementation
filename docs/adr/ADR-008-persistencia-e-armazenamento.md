@@ -1,12 +1,14 @@
 # ADR-008 — Persistência e Armazenamento de Evidências (PostgreSQL + Object Storage S3)
 
-**Status:** Proposto | **Data:** 20/10/2026 | **Autor(es):** Equipe ___
+**Status:** Proposto | **Data:** 01/12/2026 | **Autor(es):** Equipe ___
 
-**Requisitos/restrições relacionados:** REQ05–REQ07 (livro-razão de créditos); REQ08–REQ15 (artefatos e metadados); Apêndice A; ADR-001 (banco compartilhado, esquema por serviço); ADR-002 (ACID, hash, auditoria); ADR-004 (criptografia em repouso, LGPD); ADR-005; ADR-007.
+**Revisa:** ADR-008 de 20/10/2026.
+
+**Requisitos/restrições relacionados:** REQ05–REQ07 (livro-razão de créditos), REQ08–REQ15 (artefatos e metadados), REQ17 (compartilhamento de créditos e evidências), Apêndice A (incluindo Organização e Membro da organização), ADR-001 (banco compartilhado, esquema por serviço), ADR-002 (ACID, hash, auditoria), ADR-004 (criptografia em repouso, LGPD), ADR-005, ADR-007, ADR-014 (organizações e papéis), ADR-015 (compartilhamento), ADR-016 (recusa do REQ18).
 
 ## Contexto
 
-O ADR-001 fixou banco relacional compartilhado, mas não o produto. O livro-razão de créditos exige transações ACID; as evidências são arquivos grandes (vídeo em segmentos, telas, HAR, ZIP) que não devem residir no banco; a ADR-002 exige hash por artefato e auditoria imutável; a ADR-004 exige criptografia em repouso e política LGPD; os workers (ADR-005) precisam gravar arquivos sem competir com as transações do domínio.
+O ADR-001 fixou banco relacional compartilhado, mas não o produto. O livro-razão de créditos exige transações ACID. As evidências são arquivos grandes (vídeo em segmentos, telas, HAR, ZIP) que não devem residir no banco. A ADR-002 exige hash por artefato e auditoria imutável, e a ADR-004 exige criptografia em repouso e política LGPD. Os workers (ADR-005) precisam gravar arquivos sem competir com as transações do domínio. Com o REQ17, créditos e registros também podem pertencer a uma organização (ADR-015). O REQ18, que exigiria banco dedicado por organização, foi recusado (ADR-016).
 
 ## Decisão
 
@@ -16,6 +18,7 @@ Adotar PostgreSQL como banco relacional (um esquema por serviço; livro-razão, 
 - **Retenção:** prazo definido nos termos de uso (ADR-004); expirado o prazo, os artefatos são excluídos. Dados cadastrais ficam no banco e podem ser anonimizados independentemente.
 - **Disponibilidade:** backup contínuo com recuperação point-in-time e réplica standby do PostgreSQL; verificação periódica hash x objeto (ADR-002).
 - **Produto de storage:** MinIO em ambiente local/Docker e S3 na migração para nuvem, acessados apenas pela API S3.
+- **Organizações (ADR-014, ADR-015):** o esquema do Serviço de Acesso ganha as tabelas `organizacao` e `membro_organizacao`. O livro-razão de créditos e a tabela de registros ganham a coluna `org_id` (opcional e indexada) e mantêm o `user_id` do responsável. Os arquivos continuam no mesmo bucket, e quem controla o acesso é a autorização (ADR-004). Todas as organizações usam o mesmo banco, porque o banco dedicado do REQ18 foi recusado (ADR-016).
 
 ## Alternativas Consideradas
 
@@ -40,6 +43,13 @@ Adotar PostgreSQL como banco relacional (um esquema por serviço; livro-razão, 
 **Mitigações:** job de limpeza de órfãos e verificação hash x objeto; antes da implantação, verificar a situação vigente do MinIO e, se necessário, usar alternativa compatível com S3 que suporte Object Lock (ex.: Ceph RGW, SeaweedFS — confirmar suporte); criptografia no servidor (ADR-004).
 
 ## Alterações em relação à versão anterior
+
+**Revisão de 01/12/2026:**
+
+- Tabelas de organização e membros e coluna `org_id` no livro-razão e nos registros, para o compartilhamento do REQ17 (ADR-014, ADR-015).
+- Registrado que o banco continua único, já que o isolamento físico por organização do REQ18 foi recusado (ADR-016).
+
+**Versão de 20/10/2026:**
 
 - Ordem de gravação objeto, hash, transação e retenção definida; limpeza de órfãos.
 - Política de retenção e conciliação com a LGPD; backup PITR e réplica standby.
