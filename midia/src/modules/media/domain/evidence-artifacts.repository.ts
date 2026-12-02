@@ -28,7 +28,18 @@ export interface ListedEvidenceArtifact {
   createdAt: Date;
 }
 
+export interface DownloadableEvidenceArtifact {
+  id: number;
+  recordId: number;
+  objectKey: string;
+  sha256: string;
+  contentType: string;
+}
+
 export interface EvidenceArtifactsRepository {
   register(artifact: NewEvidenceArtifact): Promise<EvidenceArtifact>;
   listByRecord(recordId: number): Promise<ListedEvidenceArtifact[]>;
+  findDownloadableById(
+    id: number,
+  ): Promise<DownloadableEvidenceArtifact | null>;
 }

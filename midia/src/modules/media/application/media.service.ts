@@ -1,11 +1,19 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { createHash, randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
+import { ObservabilityService } from '../../../shared/infrastructure/observability/observability.service';
 import {
   OBJECT_STORAGE,
   ObjectStorage,
 } from '../../../shared/infrastructure/storage/object-storage.port';
 import { ApiResponse } from '../../../shared/types';
 import {
+  DownloadableEvidenceArtifact,
   EVIDENCE_ARTIFACTS_REPOSITORY,
   EvidenceArtifactsRepository,
 } from '../domain/evidence-artifacts.repository';
@@ -17,6 +25,19 @@ import {
 
 const SCREENSHOT_ARTIFACT_TYPE = 'SCREENSHOT';
 const SCREENSHOT_CONTENT_TYPE = 'image/png';
+const ARTIFACT_NOT_FOUND_MESSAGE = 'Artefato não encontrado.';
+const COMPROMISED_ARTIFACT_MESSAGE =
+  'O arquivo não confere com o hash SHA-256 registrado e não será entregue.';
+
+export interface VerifiedArtifactContent {
+  content: Buffer;
+  contentType: string;
+}
+
+interface ReadObject {
+  content: Buffer;
+  sha256: string;
+}
 
 export interface CapturedScreenshot {
   id: number;
@@ -33,6 +54,7 @@ export class MediaService {
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
     @Inject(EVIDENCE_ARTIFACTS_REPOSITORY)
     private readonly artifacts: EvidenceArtifactsRepository,
+    private readonly observability: ObservabilityService,
   ) {}
 
   async openSession(
@@ -93,6 +115,48 @@ export class MediaService {
       data: null,
       message: 'Sessão de captura encerrada.',
     };
+  }
+
+  async readVerifiedArtifact(
+    artifactId: number,
+  ): Promise<VerifiedArtifactContent> {
+    const artifact = await this.artifacts.findDownloadableById(artifactId);
+    if (!artifact) {
+      throw new NotFoundException(ARTIFACT_NOT_FOUND_MESSAGE);
+    }
+    const storedObject = await this.readWithSha256(artifact.objectKey);
+    if (storedObject.sha256 !== artifact.sha256) {
+      this.reportCompromisedArtifact(artifact, storedObject.sha256);
+      throw new ConflictException(COMPROMISED_ARTIFACT_MESSAGE);
+    }
+    return {
+      content: storedObject.content,
+      contentType: artifact.contentType,
+    };
+  }
+
+  private async readWithSha256(objectKey: string): Promise<ReadObject> {
+    const objectStream: Readable = await this.storage.get(objectKey);
+    const hash = createHash('sha256');
+    const chunks: Buffer[] = [];
+    for await (const chunk of objectStream as AsyncIterable<Buffer>) {
+      hash.update(chunk);
+      chunks.push(chunk);
+    }
+    return { content: Buffer.concat(chunks), sha256: hash.digest('hex') };
+  }
+
+  private reportCompromisedArtifact(
+    artifact: DownloadableEvidenceArtifact,
+    storedObjectSha256: string,
+  ): void {
+    this.observability.error('Artefato comprometido: hash divergente.', {
+      artifactId: artifact.id,
+      recordId: artifact.recordId,
+      objectKey: artifact.objectKey,
+      registeredSha256: artifact.sha256,
+      storedObjectSha256,
+    });
   }
 
   private screenshotFileName(capturedAt: Date): string {

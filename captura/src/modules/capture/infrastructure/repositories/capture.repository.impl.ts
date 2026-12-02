@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
 import { DATABASE } from '../../../../database/database.module';
 import { Database, Transaction } from '../../../../database/database.types';
 import {
@@ -8,6 +9,10 @@ import {
   evidenceArtifacts,
   outboxMessages,
 } from '../../../../database/schema';
+import {
+  ArtifactDownload,
+  ArtifactDownloadAudit,
+} from '../../application/use-cases/download-capture-artifact.use-case';
 import { AUDIT_TRAIL, AuditTrail } from '../../domain/audit-trail.port';
 import {
   CaptureStatus,
@@ -42,6 +47,11 @@ const RECORD_AUDIT = {
   COMPLETED: 'capture.record.completed',
 } as const;
 
+const ARTIFACT_AUDIT = {
+  ENTITY_TYPE: 'evidence_artifact',
+  DOWNLOADED: 'capture.artifact.downloaded',
+} as const;
+
 const OUTBOX_TOPIC = {
   CAPTURE_COMPLETED: 'capture.completed',
   CAPTURE_COMPLETED_EMAIL: 'email.capture-completed',
@@ -49,7 +59,9 @@ const OUTBOX_TOPIC = {
 } as const;
 
 @Injectable()
-export class CaptureRepositoryImpl implements CaptureRepository {
+export class CaptureRepositoryImpl
+  implements CaptureRepository, ArtifactDownloadAudit
+{
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     @Inject(AUDIT_TRAIL) private readonly auditTrail: AuditTrail<Transaction>,
@@ -99,6 +111,18 @@ export class CaptureRepositoryImpl implements CaptureRepository {
         correlationId,
       });
       return this.toContentRecord(row);
+    });
+  }
+
+  async recordArtifactDownload(download: ArtifactDownload): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await this.auditTrail.record(tx, {
+        userId: download.userId,
+        action: ARTIFACT_AUDIT.DOWNLOADED,
+        entityType: ARTIFACT_AUDIT.ENTITY_TYPE,
+        entityId: String(download.artifactId),
+        correlationId: randomUUID(),
+      });
     });
   }
 

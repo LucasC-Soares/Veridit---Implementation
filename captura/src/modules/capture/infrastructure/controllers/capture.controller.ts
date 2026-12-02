@@ -24,6 +24,11 @@ import {
 } from '../../application/dtos/capture.dto';
 import { CaptureScreenshotUseCase } from '../../application/use-cases/capture-screenshot.use-case';
 import { CompleteCaptureUseCase } from '../../application/use-cases/complete-capture.use-case';
+import {
+  CaptureArtifactDownload,
+  DOWNLOADABLE_ARTIFACT,
+  DownloadCaptureArtifactUseCase,
+} from '../../application/use-cases/download-capture-artifact.use-case';
 import { GetCaptureDetailsUseCase } from '../../application/use-cases/get-capture-details.use-case';
 import { GetCapturePreviewUseCase } from '../../application/use-cases/get-capture-preview.use-case';
 import { ListCapturesUseCase } from '../../application/use-cases/list-captures.use-case';
@@ -43,6 +48,7 @@ export class CaptureController {
     private readonly sendCaptureInputUseCase: SendCaptureInputUseCase,
     private readonly completeCaptureUseCase: CompleteCaptureUseCase,
     private readonly getCaptureDetailsUseCase: GetCaptureDetailsUseCase,
+    private readonly downloadCaptureArtifactUseCase: DownloadCaptureArtifactUseCase,
   ) {}
 
   @Post()
@@ -107,5 +113,39 @@ export class CaptureController {
     @Param('id', ParseIntPipe) id: number,
   ) {
     return this.completeCaptureUseCase.execute(user.id, id);
+  }
+
+  @Get(':id/report')
+  async downloadReport(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<StreamableFile> {
+    const report = await this.downloadCaptureArtifactUseCase.execute(
+      user.id,
+      id,
+      DOWNLOADABLE_ARTIFACT.REPORT,
+    );
+    return this.asAttachment(report);
+  }
+
+  @Get(':id/zip')
+  async downloadZip(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<StreamableFile> {
+    const archive = await this.downloadCaptureArtifactUseCase.execute(
+      user.id,
+      id,
+      DOWNLOADABLE_ARTIFACT.ZIP,
+    );
+    return this.asAttachment(archive);
+  }
+
+  private asAttachment(download: CaptureArtifactDownload): StreamableFile {
+    return new StreamableFile(download.content, {
+      type: download.contentType,
+      disposition: `attachment; filename="${download.fileName}"`,
+      length: download.sizeBytes,
+    });
   }
 }

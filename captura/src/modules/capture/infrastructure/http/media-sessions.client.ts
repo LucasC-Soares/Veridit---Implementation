@@ -1,6 +1,12 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Readable } from 'node:stream';
+import { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { ApiResponse } from '../../../../shared/types';
+import {
+  MediaArtifactContent,
+  MediaArtifactContents,
+} from '../../application/use-cases/download-capture-artifact.use-case';
 import {
   CaptureInput,
   CapturedScreenshot,
@@ -19,6 +25,7 @@ import {
 const INTERNAL_TOKEN_HEADER = 'x-internal-token';
 const MEDIA_UNAVAILABLE_STATUS: number = HttpStatus.SERVICE_UNAVAILABLE;
 const SESSION_ALREADY_CLOSED_STATUS: number = HttpStatus.NOT_FOUND;
+const COMPROMISED_ARTIFACT_STATUS: number = HttpStatus.CONFLICT;
 const MEDIA_UNAVAILABLE_MESSAGE = 'Serviço de mídia indisponível.';
 const SESSION_NOT_OPENED_MESSAGE =
   'Não foi possível abrir a sessão de captura.';
@@ -30,13 +37,17 @@ const SESSION_NOT_CLOSED_MESSAGE =
   'Não foi possível encerrar a sessão de captura.';
 const ARTIFACTS_NOT_LISTED_MESSAGE =
   'Não foi possível consultar os artefatos do registro.';
+const ARTIFACT_NOT_DELIVERED_MESSAGE =
+  'Não foi possível obter o arquivo do registro.';
 
 interface MediaErrorBody {
   message?: unknown;
 }
 
 @Injectable()
-export class MediaSessionsClient implements MediaSessions {
+export class MediaSessionsClient
+  implements MediaSessions, MediaArtifactContents
+{
   private readonly mediaServiceUrl: string;
   private readonly internalToken: string;
 
@@ -150,6 +161,25 @@ export class MediaSessionsClient implements MediaSessions {
     }
     const body = (await response.json()) as ApiResponse<RecordArtifact[]>;
     return { isListed: true, artifacts: body.data };
+  }
+
+  async fetchVerifiedContent(
+    artifactId: number,
+  ): Promise<MediaArtifactContent> {
+    const response = await this.requestMedia(
+      'GET',
+      `/internal/artifacts/${artifactId}/content`,
+    );
+    if (!response?.ok || !response.body) {
+      const failure = await this.describeFailure(
+        response,
+        ARTIFACT_NOT_DELIVERED_MESSAGE,
+      );
+      const isCompromised = response?.status === COMPROMISED_ARTIFACT_STATUS;
+      return { isDelivered: false, isCompromised, ...failure };
+    }
+    const content = Readable.fromWeb(response.body as NodeReadableStream);
+    return { isDelivered: true, content };
   }
 
   private async requestSession(

@@ -8,6 +8,7 @@ import {
   StoredEvidenceArtifact,
 } from '../application/record-archive.service';
 import {
+  DownloadableEvidenceArtifact,
   EvidenceArtifact,
   EvidenceArtifactsRepository,
   ListedEvidenceArtifact,
@@ -53,6 +54,23 @@ export class EvidenceArtifactsRepositoryImpl
       .from(evidenceArtifacts)
       .where(eq(evidenceArtifacts.recordId, recordId))
       .orderBy(asc(evidenceArtifacts.createdAt), asc(evidenceArtifacts.id));
+  }
+
+  async findDownloadableById(
+    id: number,
+  ): Promise<DownloadableEvidenceArtifact | null> {
+    const [artifact] = await this.db
+      .select({
+        id: evidenceArtifacts.id,
+        recordId: evidenceArtifacts.recordId,
+        objectKey: evidenceArtifacts.objectKey,
+        sha256: evidenceArtifacts.sha256,
+        contentType: evidenceArtifacts.contentType,
+      })
+      .from(evidenceArtifacts)
+      .where(eq(evidenceArtifacts.id, id))
+      .limit(1);
+    return artifact ?? null;
   }
 
   listStoredByRecord(recordId: number): Promise<StoredEvidenceArtifact[]> {

@@ -5,6 +5,11 @@ import { RecordProcessedConsumer } from './application/record-processed.consumer
 import { SessionClosedConsumer } from './application/session-closed.consumer';
 import { CaptureScreenshotUseCase } from './application/use-cases/capture-screenshot.use-case';
 import { CompleteCaptureUseCase } from './application/use-cases/complete-capture.use-case';
+import {
+  ARTIFACT_DOWNLOAD_AUDIT,
+  DownloadCaptureArtifactUseCase,
+  MEDIA_ARTIFACT_CONTENTS,
+} from './application/use-cases/download-capture-artifact.use-case';
 import { GetCaptureDetailsUseCase } from './application/use-cases/get-capture-details.use-case';
 import { GetCapturePreviewUseCase } from './application/use-cases/get-capture-preview.use-case';
 import { SendCaptureInputUseCase } from './application/use-cases/send-capture-input.use-case';
@@ -33,6 +38,7 @@ import { CaptureRepositoryImpl } from './infrastructure/repositories/capture.rep
     SendCaptureInputUseCase,
     CompleteCaptureUseCase,
     GetCaptureDetailsUseCase,
+    DownloadCaptureArtifactUseCase,
     SessionClosedConsumer,
     RecordProcessedConsumer,
     { provide: CAPTURE_REPOSITORY, useClass: CaptureRepositoryImpl },
@@ -40,6 +46,8 @@ import { CaptureRepositoryImpl } from './infrastructure/repositories/capture.rep
     { provide: EGRESS_POLICY, useClass: PrivateNetworkEgressPolicy },
     { provide: USERS_DIRECTORY, useClass: UsersDirectoryClient },
     { provide: MEDIA_SESSIONS, useClass: MediaSessionsClient },
+    { provide: MEDIA_ARTIFACT_CONTENTS, useExisting: MEDIA_SESSIONS },
+    { provide: ARTIFACT_DOWNLOAD_AUDIT, useExisting: CAPTURE_REPOSITORY },
   ],
 })
 export class CaptureModule {}
