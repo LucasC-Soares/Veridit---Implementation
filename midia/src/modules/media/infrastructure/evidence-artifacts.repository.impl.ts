@@ -2,7 +2,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import { asc, eq } from 'drizzle-orm';
 import { DATABASE } from '../../../database/database.module';
 import { Database } from '../../../database/database.types';
-import { evidenceArtifacts } from '../../../database/schema';
+import { evidenceArtifacts, outboxMessages } from '../../../database/schema';
+import {
+  RecordArchiveArtifacts,
+  StoredEvidenceArtifact,
+} from '../application/record-archive.service';
 import {
   EvidenceArtifact,
   EvidenceArtifactsRepository,
@@ -10,8 +14,12 @@ import {
   NewEvidenceArtifact,
 } from '../domain/evidence-artifacts.repository';
 
+const RECORD_PROCESSED_TOPIC = 'media.record-processed';
+
 @Injectable()
-export class EvidenceArtifactsRepositoryImpl implements EvidenceArtifactsRepository {
+export class EvidenceArtifactsRepositoryImpl
+  implements EvidenceArtifactsRepository, RecordArchiveArtifacts
+{
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   async register(artifact: NewEvidenceArtifact): Promise<EvidenceArtifact> {
@@ -45,5 +53,43 @@ export class EvidenceArtifactsRepositoryImpl implements EvidenceArtifactsReposit
       .from(evidenceArtifacts)
       .where(eq(evidenceArtifacts.recordId, recordId))
       .orderBy(asc(evidenceArtifacts.createdAt), asc(evidenceArtifacts.id));
+  }
+
+  listStoredByRecord(recordId: number): Promise<StoredEvidenceArtifact[]> {
+    return this.db
+      .select({
+        artifactType: evidenceArtifacts.artifactType,
+        objectKey: evidenceArtifacts.objectKey,
+        fileName: evidenceArtifacts.fileName,
+        sizeBytes: evidenceArtifacts.sizeBytes,
+        sha256: evidenceArtifacts.sha256,
+        sourceUrl: evidenceArtifacts.sourceUrl,
+      })
+      .from(evidenceArtifacts)
+      .where(eq(evidenceArtifacts.recordId, recordId))
+      .orderBy(asc(evidenceArtifacts.createdAt), asc(evidenceArtifacts.id));
+  }
+
+  async registerArchiveOfProcessedRecord(
+    archive: NewEvidenceArtifact,
+    correlationId: string,
+  ): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.insert(evidenceArtifacts).values({
+        recordId: archive.recordId,
+        objectKey: archive.objectKey,
+        artifactType: archive.artifactType,
+        sha256: archive.sha256,
+        sizeBytes: archive.sizeBytes,
+        sourceUrl: archive.sourceUrl,
+        contentType: archive.contentType,
+        fileName: archive.fileName,
+      });
+      await tx.insert(outboxMessages).values({
+        topic: RECORD_PROCESSED_TOPIC,
+        payload: { recordId: archive.recordId },
+        correlationId,
+      });
+    });
   }
 }

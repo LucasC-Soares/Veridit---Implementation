@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AccessTokenGuard } from '../access/infrastructure/guards/access-token.guard';
 import { CaptureService } from './application/capture.service';
+import { RecordProcessedConsumer } from './application/record-processed.consumer';
 import { SessionClosedConsumer } from './application/session-closed.consumer';
 import { CaptureScreenshotUseCase } from './application/use-cases/capture-screenshot.use-case';
 import { CompleteCaptureUseCase } from './application/use-cases/complete-capture.use-case';
@@ -33,6 +34,7 @@ import { CaptureRepositoryImpl } from './infrastructure/repositories/capture.rep
     CompleteCaptureUseCase,
     GetCaptureDetailsUseCase,
     SessionClosedConsumer,
+    RecordProcessedConsumer,
     { provide: CAPTURE_REPOSITORY, useClass: CaptureRepositoryImpl },
     { provide: AUDIT_TRAIL, useClass: AuditTrailRepositoryImpl },
     { provide: EGRESS_POLICY, useClass: PrivateNetworkEgressPolicy },

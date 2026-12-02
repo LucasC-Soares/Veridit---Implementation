@@ -4,6 +4,10 @@ import { CaptureSessionManager } from './application/capture-session.manager';
 import { MediaService } from './application/media.service';
 import { PostprocessingConsumer } from './application/postprocessing.consumer';
 import {
+  RECORD_ARCHIVE_ARTIFACTS,
+  RecordArchiveService,
+} from './application/record-archive.service';
+import {
   RECORD_REPORT_TEMPLATE,
   RecordReportService,
 } from './application/record-report.service';
@@ -34,7 +38,12 @@ import { RecordReportHtmlTemplate } from './infrastructure/templates/record-repo
       provide: EVIDENCE_ARTIFACTS_REPOSITORY,
       useClass: EvidenceArtifactsRepositoryImpl,
     },
+    {
+      provide: RECORD_ARCHIVE_ARTIFACTS,
+      useExisting: EVIDENCE_ARTIFACTS_REPOSITORY,
+    },
     RecordReportService,
+    RecordArchiveService,
     PostprocessingConsumer,
     { provide: USERS_DIRECTORY, useClass: UsersDirectoryClient },
     { provide: RECORD_REPORT_TEMPLATE, useClass: RecordReportHtmlTemplate },

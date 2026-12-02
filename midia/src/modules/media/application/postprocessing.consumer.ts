@@ -5,7 +5,8 @@ import {
   MessageEnvelope,
 } from '../../../shared/infrastructure/messaging/message-broker.port';
 import { ObservabilityService } from '../../../shared/infrastructure/observability/observability.service';
-import { RecordReportService } from './record-report.service';
+import { RecordArchiveService } from './record-archive.service';
+import { CompletedRecord, RecordReportService } from './record-report.service';
 
 export const CAPTURE_COMPLETED_TOPIC = 'capture.completed';
 
@@ -23,6 +24,7 @@ export class PostprocessingConsumer implements OnApplicationBootstrap {
   constructor(
     @Inject(MESSAGE_BROKER) private readonly broker: MessageBroker,
     private readonly reports: RecordReportService,
+    private readonly archives: RecordArchiveService,
     private readonly observability: ObservabilityService,
   ) {}
 
@@ -37,18 +39,17 @@ export class PostprocessingConsumer implements OnApplicationBootstrap {
     message: MessageEnvelope<CaptureCompletedPayload>,
   ): Promise<void> {
     const completedCapture = message.payload;
+    const completedRecord: CompletedRecord = {
+      recordId: completedCapture.recordId,
+      userId: completedCapture.userId,
+      title: completedCapture.title,
+      siteUrl: completedCapture.siteUrl,
+      startedAt: this.parseOptionalDate(completedCapture.startedAt),
+      finishedAt: new Date(completedCapture.finishedAt),
+    };
     try {
-      await this.reports.generate(
-        {
-          recordId: completedCapture.recordId,
-          userId: completedCapture.userId,
-          title: completedCapture.title,
-          siteUrl: completedCapture.siteUrl,
-          startedAt: this.parseOptionalDate(completedCapture.startedAt),
-          finishedAt: new Date(completedCapture.finishedAt),
-        },
-        message.correlationId,
-      );
+      await this.reports.generate(completedRecord, message.correlationId);
+      await this.archives.generate(completedRecord, message.correlationId);
     } catch (error) {
       this.observability.error('Falha no pós-processamento do registro.', {
         recordId: completedCapture.recordId,
