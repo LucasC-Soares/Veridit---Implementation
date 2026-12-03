@@ -1,6 +1,3 @@
-export type RecordStatus =
-  'QUEUED' | 'CAPTURING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
-
 export type ApiResponse<T> = {
   success: boolean;
   data: T;
@@ -78,13 +75,50 @@ export type CapturedScreenshot = {
   sourceUrl: string;
 };
 
-export type EvidenceRecord = {
-  id: string;
+export type ListedCaptureRecord = {
+  id: number;
   title: string;
-  url: string;
-  status: RecordStatus;
-  progress?: number;
+  status: CaptureStatus;
+  startedAt: string | null;
+  finishedAt: string | null;
+  screenshotCount: number;
+};
+
+export type CaptureRecordPage = {
+  data: ListedCaptureRecord[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+};
+
+export type RecordedDataType = 'SCREENSHOT' | 'VIDEO';
+
+export type RecordArtifact = {
+  id: number;
+  artifactType: string;
+  fileName: string;
+  sizeBytes: number;
+  sha256: string;
+  sourceUrl: string | null;
   createdAt: string;
+};
+
+export type CaptureSessionDetails = {
+  browserVersion: string | null;
+  userAgent: string | null;
+  viewport: string | null;
+};
+
+export type CaptureDetails = CaptureRecord & {
+  responsibleName: string | null;
+  recordedDataTypes: RecordedDataType[];
+  screenshotCount: number;
+  videoCount: number;
+  session: CaptureSessionDetails;
+  artifacts: RecordArtifact[];
 };
 
 export type CaptureInput =
