@@ -4,6 +4,7 @@ import {
   createHash,
   createHmac,
   createCipheriv,
+  createDecipheriv,
   createSecretKey,
   randomBytes,
 } from 'node:crypto';
@@ -19,8 +20,12 @@ import {
   AccessRepository,
   CreateUserData,
   PasswordReset,
+  UserProfile,
 } from '../../domain/repositories/access.repository';
 import { User } from '../../domain/entities/user.entity';
+
+const AES_GCM_IV_LENGTH = 12;
+const AES_GCM_AUTH_TAG_LENGTH = 16;
 
 @Injectable()
 export class AccessRepositoryImpl implements AccessRepository {
@@ -38,6 +43,20 @@ export class AccessRepositoryImpl implements AccessRepository {
       .from(users)
       .where(eq(users.email, email.toLowerCase()));
     return data ? this.toEntity(data) : null;
+  }
+
+  async findProfileById(id: number): Promise<UserProfile | null> {
+    const [user] = await this.db.select().from(users).where(eq(users.id, id));
+    if (!user) return null;
+
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      cpf: user.cpfCiphertext ? this.decrypt(user.cpfCiphertext) : null,
+      oab: user.oab,
+      role: user.role,
+    };
   }
 
   async createUser(data: CreateUserData): Promise<User> {
@@ -187,6 +206,27 @@ export class AccessRepositoryImpl implements AccessRepository {
 
   private blind(value: string): string {
     return createHmac('sha256', this.cpfSecret).update(value).digest('hex');
+  }
+
+  private decrypt(ciphertext: string): string {
+    const key = createSecretKey(
+      createHash('sha256').update(this.cpfSecret).digest(),
+    );
+    const sealed = Buffer.from(ciphertext, 'base64url');
+    const iv = sealed.subarray(0, AES_GCM_IV_LENGTH);
+    const authTag = sealed.subarray(
+      AES_GCM_IV_LENGTH,
+      AES_GCM_IV_LENGTH + AES_GCM_AUTH_TAG_LENGTH,
+    );
+    const encrypted = sealed.subarray(
+      AES_GCM_IV_LENGTH + AES_GCM_AUTH_TAG_LENGTH,
+    );
+    const decipher = createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(authTag);
+    return Buffer.concat([
+      decipher.update(encrypted),
+      decipher.final(),
+    ]).toString('utf8');
   }
 
   private encrypt(value: string): string {

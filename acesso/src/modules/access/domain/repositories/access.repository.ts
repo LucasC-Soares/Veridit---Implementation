@@ -13,8 +13,18 @@ export type CreateUserData = {
 
 export type PasswordReset = { id: number; userId: number };
 
+export type UserProfile = {
+  id: number;
+  name: string;
+  email: string;
+  cpf: string | null;
+  oab: string | null;
+  role: 'LAWYER' | 'COMMON';
+};
+
 export interface AccessRepository {
   findByEmail(email: string): Promise<User | null>;
+  findProfileById(id: number): Promise<UserProfile | null>;
   createUser(data: CreateUserData): Promise<User>;
   createSession(userId: number, token: string, expiresAt: Date): Promise<void>;
   revokeSession(token: string): Promise<void>;

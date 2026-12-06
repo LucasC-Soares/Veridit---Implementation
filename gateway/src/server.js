@@ -6,7 +6,6 @@ const targets = {
   auth: process.env.ACCESS_SERVICE_URL ?? 'http://acesso:3001',
   credits: process.env.CREDITS_SERVICE_URL ?? 'http://creditos:3001',
   captures: process.env.CAPTURE_SERVICE_URL ?? 'http://captura:3001',
-  media: process.env.MEDIA_SERVICE_URL ?? 'http://midia:3001',
 };
 const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret) {
@@ -14,7 +13,8 @@ if (!jwtSecret) {
 }
 const frontendOrigin = process.env.FRONTEND_URL ?? 'http://localhost:3000';
 const windowMs = 15 * 60 * 1000;
-const limit = 100;
+const anonymousLimit = 100;
+const authenticatedLimit = Number(process.env.AUTHENTICATED_RATE_LIMIT ?? 1500);
 const requests = new Map();
 let requestCount = 0;
 let rejectedAuthenticationCount = 0;
@@ -33,16 +33,19 @@ function corsHeaders(request) {
     : {};
 }
 
-function allowed(request) {
-  const address = request.socket.remoteAddress ?? 'unknown';
+function allowed(request, authenticatedUser) {
+  const requester = authenticatedUser
+    ? `user:${authenticatedUser.id}`
+    : `ip:${request.socket.remoteAddress ?? 'unknown'}`;
+  const requesterLimit = authenticatedUser ? authenticatedLimit : anonymousLimit;
   const now = Date.now();
-  const current = requests.get(address);
+  const current = requests.get(requester);
   if (!current || now - current.startedAt >= windowMs) {
-    requests.set(address, { startedAt: now, count: 1 });
+    requests.set(requester, { startedAt: now, count: 1 });
     return true;
   }
   current.count += 1;
-  return current.count <= limit;
+  return current.count <= requesterLimit;
 }
 
 function base64UrlDecode(value) {
@@ -83,18 +86,19 @@ function authenticate(request) {
 
 const server = http.createServer(async (request, response) => {
   requestCount += 1;
-  if (!allowed(request)) {
+  if (request.method === 'OPTIONS') {
+    response.writeHead(204, corsHeaders(request));
+    response.end();
+    return;
+  }
+  const authenticatedUser = authenticate(request);
+  if (!allowed(request, authenticatedUser)) {
     response.writeHead(429, { 'content-type': 'application/json' });
     response.end(JSON.stringify({ statusCode: 429, message: 'Too many requests' }));
     return;
   }
   const path = new URL(request.url ?? '/', 'http://gateway').pathname;
   const correlationId = request.headers['x-correlation-id'] ?? randomUUID();
-  if (request.method === 'OPTIONS') {
-    response.writeHead(204, corsHeaders(request));
-    response.end();
-    return;
-  }
   if (path === '/gateway/health') {
     response.writeHead(200, { 'content-type': 'application/json' });
     response.end(JSON.stringify({ status: 'ok', component: 'api-gateway' }));
@@ -116,20 +120,19 @@ const server = http.createServer(async (request, response) => {
       ? targets.credits
       : path.startsWith('/captures')
         ? targets.captures
-        : path.startsWith('/media')
-          ? targets.media
-          : null;
+        : null;
   if (!service) {
     response.writeHead(404, { 'content-type': 'application/json' });
     response.end(JSON.stringify({ statusCode: 404, message: 'Route not found' }));
     return;
   }
+  const isPaymentWebhook = path.startsWith('/credits/webhooks/');
   const requiresAuthentication =
     (path === '/credits/balance') ||
-    (path.startsWith('/credits') && request.method !== 'GET') ||
-    path.startsWith('/captures') ||
-    path.startsWith('/media');
-  const user = requiresAuthentication ? authenticate(request) : null;
+    path.startsWith('/credits/purchases/') ||
+    (path.startsWith('/credits') && request.method !== 'GET' && !isPaymentWebhook) ||
+    path.startsWith('/captures');
+  const user = requiresAuthentication ? authenticatedUser : null;
   if (requiresAuthentication && !user) {
     rejectedAuthenticationCount += 1;
     response.writeHead(401, { 'content-type': 'application/json' });

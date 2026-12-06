@@ -2,18 +2,31 @@ import {
   Inject,
   Injectable,
   BadRequestException,
+  ConflictException,
   NotFoundException,
 } from '@nestjs/common';
 import {
   CREDITS_REPOSITORY,
+  CreditPurchasePayment,
   CreditsRepository,
 } from '../../domain/repositories/credits.repository';
+import {
+  CreditPurchase,
+  PURCHASE_STATUS,
+} from '../../domain/entities/credit-purchase.entity';
+import {
+  PAYMENT_PROVIDER,
+  PaymentMethod,
+  PaymentProvider,
+} from '../../domain/payment-provider.port';
 import { PurchaseCreditsDto } from '../dtos/credit.dto';
 
 @Injectable()
 export class CreditsService {
   constructor(
     @Inject(CREDITS_REPOSITORY) private readonly repository: CreditsRepository,
+    @Inject(PAYMENT_PROVIDER)
+    private readonly paymentProvider: PaymentProvider,
   ) {}
 
   listPackages() {
@@ -46,6 +59,70 @@ export class CreditsService {
       state: input.state,
       totalCents: creditPackage.credits * creditPackage.pricePerCreditCents,
     });
+  }
+
+  async getPurchasePayment(
+    userId: number,
+    purchaseId: number,
+  ): Promise<CreditPurchasePayment> {
+    const purchasePayment = await this.repository.findUserPurchasePayment(
+      purchaseId,
+      userId,
+    );
+    if (!purchasePayment)
+      throw new NotFoundException('Compra de créditos não encontrada.');
+    return purchasePayment;
+  }
+
+  async startPayment(
+    userId: number,
+    purchaseId: number,
+    method: PaymentMethod,
+  ): Promise<CreditPurchasePayment> {
+    const purchasePayment = await this.getPurchasePayment(userId, purchaseId);
+    if (!this.canStartPayment(purchasePayment))
+      throw new ConflictException('A compra não aceita mais pagamento.');
+    if (this.hasChargeWithMethod(purchasePayment, method))
+      return purchasePayment;
+
+    const purchase = CreditPurchase.create(purchasePayment);
+    const charge = await this.paymentProvider.createCharge(purchase, method);
+    const isChargeSaved = await this.repository.saveChargeOfAwaitingPurchase(
+      purchaseId,
+      method,
+      charge,
+    );
+    if (!isChargeSaved)
+      throw new ConflictException('A compra não aceita mais pagamento.');
+
+    return {
+      ...purchasePayment,
+      paymentMethod: method,
+      providerPaymentId: charge.providerPaymentId,
+      pixCopyPaste: charge.pixCopyPaste,
+      pixQrCodeBase64: charge.pixQrCodeBase64,
+      checkoutUrl: charge.checkoutUrl,
+      expiresAt: charge.expiresAt,
+    };
+  }
+
+  private canStartPayment(purchasePayment: CreditPurchasePayment): boolean {
+    const isAwaitingPayment =
+      purchasePayment.status === PURCHASE_STATUS.AWAITING_PAYMENT;
+    return isAwaitingPayment && !this.isChargeExpired(purchasePayment);
+  }
+
+  private isChargeExpired(purchasePayment: CreditPurchasePayment): boolean {
+    if (!purchasePayment.expiresAt) return false;
+    return purchasePayment.expiresAt.getTime() <= Date.now();
+  }
+
+  private hasChargeWithMethod(
+    purchasePayment: CreditPurchasePayment,
+    method: PaymentMethod,
+  ): boolean {
+    const hasCharge = purchasePayment.providerPaymentId !== null;
+    return hasCharge && purchasePayment.paymentMethod === method;
   }
 
   private isCpfValid(cpf: string): boolean {

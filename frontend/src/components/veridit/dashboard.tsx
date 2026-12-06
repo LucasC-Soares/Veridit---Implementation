@@ -2,10 +2,19 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { captureService } from '@/services/capture.service';
+import { creditsService } from '@/services/credits.service';
+import type { ListedCaptureRecord } from '@/types/veridit';
+import { CaptureStatusChip, formatDateTime } from './records';
 import { ScreenView } from './screen-view';
+
+const FIRST_PAGE = 1;
+const RECENT_RECORDS_LIMIT = 3;
 
 export function Dashboard() {
   const [name, setName] = useState('usuário');
+  const [balance, setBalance] = useState<number>();
+  const [recentRecords, setRecentRecords] = useState<ListedCaptureRecord[]>();
 
   useEffect(() => {
     const rawUser = window.localStorage.getItem('veridit.user');
@@ -15,6 +24,17 @@ export function Dashboard() {
     } catch {
       window.localStorage.removeItem('veridit.user');
     }
+  }, []);
+
+  useEffect(() => {
+    void creditsService
+      .getBalance()
+      .then(({ balance: currentBalance }) => setBalance(currentBalance))
+      .catch(() => setBalance(undefined));
+    void captureService
+      .list(FIRST_PAGE, RECENT_RECORDS_LIMIT)
+      .then(({ data }) => setRecentRecords(data))
+      .catch(() => setRecentRecords([]));
   }, []);
 
   return <ScreenView eyebrow="O que você quer fazer agora?" title={`Olá, ${name}`}>
@@ -27,7 +47,18 @@ export function Dashboard() {
         </section>
         <section className="box col" aria-label="Últimos registros">
           <h2>Últimos registros</h2>
-          <p className="mut">Você ainda não possui registros.</p>
+          {recentRecords?.length === 0 && <p className="mut">Você ainda não possui registros.</p>}
+          {recentRecords && recentRecords.length > 0 && <ul>
+            {recentRecords.map((record) => (
+              <li className="row" key={record.id} style={{ justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--rule)', flexWrap: 'nowrap' }}>
+                <div className="col" style={{ gap: 2 }}>
+                  <Link className="lk" href={record.status === 'IN_PROGRESS' ? `/capture/${record.id}` : `/records/${record.id}`}>{record.title}</Link>
+                  <span className="sm mut">{formatDateTime(record.startedAt)}</span>
+                </div>
+                <CaptureStatusChip status={record.status} />
+              </li>
+            ))}
+          </ul>}
           <div style={{ padding: '4px 0 18px' }}>
             <Link className="lk" href="/records">Ver todos os registros</Link>
           </div>
@@ -35,10 +66,9 @@ export function Dashboard() {
       </div>
       <aside className="box col" style={{ flex: '1 1 280px' }} aria-label="Créditos">
         <h2>Créditos</h2>
-        <p style={{ fontStretch: '112%', fontWeight: 800, fontVariationSettings: "'wdth' 112", fontSize: 48, lineHeight: 1 }}>0</p>
+        <p style={{ fontStretch: '112%', fontWeight: 800, fontVariationSettings: "'wdth' 112", fontSize: 48, lineHeight: 1 }}>{balance ?? '—'}</p>
         <p className="mut">disponíveis</p>
         <hr className="hr" />
-        <p className="sm mut">Em reserva (captura em andamento): 0</p>
         <Link className="btn full" href="/credits">Comprar créditos</Link>
       </aside>
     </div>

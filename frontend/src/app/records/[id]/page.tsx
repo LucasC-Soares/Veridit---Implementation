@@ -1,5 +1,2 @@
-import { notFound } from 'next/navigation';
-
-export default function Page() {
-  notFound();
-}
+import { RecordDetails } from '@/components/veridit/records';
+export default RecordDetails;

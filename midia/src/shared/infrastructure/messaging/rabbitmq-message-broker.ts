@@ -2,6 +2,11 @@ import { Injectable } from '@nestjs/common';
 import amqp, { Channel, ChannelModel } from 'amqplib';
 import { MessageBroker, MessageEnvelope } from './message-broker.port';
 
+const QUEUE_BY_TOPIC: Record<string, string> = {
+  'capture.completed': 'media.postprocessing',
+};
+const UNACKED_MESSAGES_PER_CONSUMER = 1;
+
 @Injectable()
 export class RabbitMqMessageBroker implements MessageBroker {
   private connection?: ChannelModel;
@@ -28,11 +33,12 @@ export class RabbitMqMessageBroker implements MessageBroker {
   ): Promise<void> {
     const channel = await this.getChannel();
     await channel.assertExchange('veridit.events', 'topic', { durable: true });
-    const queue = await channel.assertQueue(`veridit.${topic}`, {
+    const queue = await channel.assertQueue(this.queueFor(topic), {
       durable: true,
       deadLetterExchange: 'veridit.dlx',
     });
     await channel.bindQueue(queue.queue, 'veridit.events', topic);
+    await channel.prefetch(UNACKED_MESSAGES_PER_CONSUMER);
     await channel.consume(queue.queue, (raw) => {
       if (!raw) return;
       void handler(
@@ -45,6 +51,10 @@ export class RabbitMqMessageBroker implements MessageBroker {
           channel.nack(raw, false, false);
         });
     });
+  }
+
+  private queueFor(topic: string): string {
+    return QUEUE_BY_TOPIC[topic] ?? `veridit.${topic}`;
   }
 
   private async getChannel(): Promise<Channel> {

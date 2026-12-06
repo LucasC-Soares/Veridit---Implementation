@@ -24,32 +24,34 @@ A prioridade de cada requisito é classificada como:
 
 ### Resumo
 
-| ID | Requisito | Prioridade | Decisões | Situação |
-|----|-----------|------------|----------|----------|
-| REQ 01 | Cadastrar Usuário | Alta | D1 | Aceito |
-| REQ 02 | Recuperar Senha | Média | — | Aceito |
-| REQ 03 | Logar no Sistema | Alta | — | Aceito |
-| REQ 04 | Sair do Sistema | Alta | — | Aceito |
-| REQ 05 | Comprar Créditos | Alta | D2 | Aceito |
-| REQ 06 | Efetuar Pagamento de Créditos | Alta | — | Aceito |
-| REQ 07 | Confirmar pagamento por email | Alta | — | Aceito |
-| REQ 08 | Iniciar Registro de conteúdo | Alta | — | Aceito |
-| REQ 09 | Concluir gravação de conteúdo | Alta | — | Aceito |
-| REQ 10 | Confirmar gravação de conteúdo por email | Alta | — | Aceito |
-| REQ 11 | Concluir captura de Tela | Alta | — | Aceito |
-| REQ 11 | Confirmar captura de tela por email | Alta | — | Aceito |
-| REQ 12 | Listar Registros realizados | Alta | — | Aceito |
-| REQ 13 | Visualizar Detalhes dos Registros realizados | Alta | — | Aceito |
-| REQ 14 | Gerar Relatório do Registro realizado | Alta | — | Aceito |
-| REQ 15 | Gerar Arquivo zip do Registro realizado | Alta | — | Aceito |
-| REQ 16 | Papéis organizacionais | Alta | D3 | Aceito |
-| REQ 17 | Compartilhamento de créditos e evidências | Alta | D3 | Aceito |
-| REQ 18 | Isolamento de dados por organização | Alta | D4 | Recusado |
-| REQ 19 | Implantação on-premises | Alta | D5 | Recusado |
+| ID | Requisito | Prioridade | Decisões | Situação | Implementação |
+|----|-----------|------------|----------|----------|---------------|
+| REQ 01 | Cadastrar Usuário | Alta | D1 | Aceito | Implementado |
+| REQ 02 | Recuperar Senha | Média | — | Aceito | Implementado |
+| REQ 03 | Logar no Sistema | Alta | — | Aceito | Implementado |
+| REQ 04 | Sair do Sistema | Alta | — | Aceito | Implementado |
+| REQ 05 | Comprar Créditos | Alta | D2 | Aceito | Implementado |
+| REQ 06 | Efetuar Pagamento de Créditos | Alta | — | Aceito | Implementado |
+| REQ 07 | Confirmar pagamento por email | Alta | — | Aceito | Implementado |
+| REQ 08 | Iniciar Registro de conteúdo | Alta | — | Aceito | Implementado |
+| REQ 09 | Concluir gravação de conteúdo | Alta | — | Aceito | Fora desta entrega |
+| REQ 10 | Confirmar gravação de conteúdo por email | Alta | — | Aceito | Fora desta entrega |
+| REQ 11 | Concluir captura de Tela | Alta | — | Aceito | Implementado |
+| REQ 11 | Confirmar captura de tela por email | Alta | — | Aceito | Implementado |
+| REQ 12 | Listar Registros realizados | Alta | — | Aceito | Implementado |
+| REQ 13 | Visualizar Detalhes dos Registros realizados | Alta | — | Aceito | Implementado |
+| REQ 14 | Gerar Relatório do Registro realizado | Alta | — | Aceito | Implementado |
+| REQ 15 | Gerar Arquivo zip do Registro realizado | Alta | — | Aceito | Implementado |
+| REQ 16 | Papéis organizacionais | Alta | D3 | Aceito | Fora desta entrega |
+| REQ 17 | Compartilhamento de créditos e evidências | Alta | D3 | Aceito | Fora desta entrega |
+| REQ 18 | Isolamento de dados por organização | Alta | D4 | Recusado | Recusado |
+| REQ 19 | Implantação on-premises | Alta | D5 | Recusado | Recusado |
 
 > **Nota:** o documento original possui dois requisitos numerados como REQ 11. A numeração foi mantida como no original.
 >
 > **Situação:** REQ 01–REQ 15 são os requisitos originais (aceitos). Dos requisitos adicionados posteriormente, REQ 16 e REQ 17 foram aceitos ([ADR-014](adr/ADR-014-organizacoes-e-papeis.md), [ADR-015](adr/ADR-015-compartilhamento-creditos-evidencias.md)). REQ 18 e REQ 19 foram recusados ([ADR-016](adr/ADR-016-recusa-isolamento-por-organizacao.md), [ADR-017](adr/ADR-017-recusa-implantacao-on-premises.md)).
+>
+> **Implementação:** 14 dos 18 requisitos aceitos estão implementados (78%): REQ 01–REQ 08, os dois REQ 11 e REQ 12–REQ 15. Ficaram fora desta entrega REQ 09 e REQ 10 (vídeo de navegação) e REQ 16 e REQ 17 (organizações). O que cada requisito entrega está em [IMPLEMENTATION.md](./IMPLEMENTATION.md).
 
 ### Detalhamento
 
@@ -214,23 +216,12 @@ Principais decisões consideradas com base nos requisitos do produto.
 
 ## Implementação
 
-O escopo implementado dos cinco primeiros requisitos, o mapeamento dos ADRs e
-a aplicação dos princípios SOLID estão documentados em
+O escopo implementado dos 14 requisitos, o mapeamento dos ADRs e a aplicação
+dos princípios SOLID estão documentados em
 [IMPLEMENTATION.md](./IMPLEMENTATION.md).
 
 Para executar o ambiente local, copie `.env.example` para `.env`, substitua os
 segredos de exemplo por valores aleatórios e execute `docker compose up`.
-
-### Escopo atual dos requisitos 1–5
-
-Cadastro, recuperação de senha, login e logout estão conectados à API real. Os
-e-mails de recuperação são enviados ao Mailpit no ambiente local e podem ser
-consultados em `http://localhost:8025`.
-
-A compra de créditos carrega os pacotes do banco, coleta os dados de
-faturamento e cria um pedido com status pendente. As integrações efetivas com
-Mercado Pago, Pix e confirmação de pagamento ainda não fazem parte deste
-escopo.
 
 ### Métricas do gateway
 

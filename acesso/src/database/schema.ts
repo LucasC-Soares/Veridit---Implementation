@@ -1,9 +1,12 @@
 import {
+  index,
   integer,
   jsonb,
   pgSchema,
   serial,
+  text,
   timestamp,
+  unique,
   varchar,
 } from 'drizzle-orm/pg-core';
 
@@ -94,8 +97,17 @@ export const creditPurchases = creditsSchema.table('credit_purchases', {
     .default('AWAITING_PAYMENT')
     .notNull(),
   totalCents: integer('total_cents').notNull(),
-  providerPaymentId: varchar('provider_payment_id', { length: 180 }),
+  paymentMethod: varchar('payment_method', { length: 30 }),
+  providerPaymentId: varchar('provider_payment_id', { length: 180 }).unique(),
+  pixCopyPaste: varchar('pix_copy_paste', { length: 512 }),
+  pixQrCodeBase64: text('pix_qr_code_base64'),
+  checkoutUrl: varchar('checkout_url', { length: 2048 }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  paidAt: timestamp('paid_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
     .defaultNow()
     .notNull(),
 });
@@ -106,6 +118,7 @@ export const creditLedger = creditsSchema.table('credit_ledger', {
     .notNull()
     .references(() => users.id),
   purchaseId: integer('purchase_id').references(() => creditPurchases.id),
+  recordId: integer('record_id').references(() => contentRecords.id),
   amount: integer('amount').notNull(),
   entryType: varchar('entry_type', { length: 30 }).notNull(),
   idempotencyKey: varchar('idempotency_key', { length: 180 })
@@ -116,21 +129,38 @@ export const creditLedger = creditsSchema.table('credit_ledger', {
     .notNull(),
 });
 
-export const contentRecords = captureSchema.table('content_records', {
-  id: serial('id').primaryKey(),
-  userId: integer('user_id')
-    .notNull()
-    .references(() => users.id),
-  title: varchar('title', { length: 180 }).notNull(),
-  siteUrl: varchar('site_url', { length: 2048 }).notNull(),
-  status: varchar('status', { length: 30 }).default('PENDING').notNull(),
-  startedAt: timestamp('started_at', { withTimezone: true }),
-  finishedAt: timestamp('finished_at', { withTimezone: true }),
-  details: jsonb('details'),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-});
+export const contentRecords = captureSchema.table(
+  'content_records',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    title: varchar('title', { length: 180 }).notNull(),
+    siteUrl: varchar('site_url', { length: 2048 }).notNull(),
+    status: varchar('status', { length: 30 }).default('PENDING').notNull(),
+    responsibleName: varchar('responsible_name', { length: 160 }),
+    browserVersion: varchar('browser_version', { length: 60 }),
+    userAgent: varchar('user_agent', { length: 512 }),
+    viewport: varchar('viewport', { length: 20 }),
+    failureReason: varchar('failure_reason', { length: 500 }),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    details: jsonb('details'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index('content_records_user_id_created_at_idx').on(
+      table.userId,
+      table.createdAt,
+    ),
+  ],
+);
 
 export const evidenceArtifacts = mediaSchema.table('evidence_artifacts', {
   id: serial('id').primaryKey(),
@@ -141,6 +171,9 @@ export const evidenceArtifacts = mediaSchema.table('evidence_artifacts', {
   artifactType: varchar('artifact_type', { length: 30 }).notNull(),
   sha256: varchar('sha256', { length: 64 }).notNull(),
   sizeBytes: integer('size_bytes').notNull(),
+  sourceUrl: varchar('source_url', { length: 2048 }),
+  contentType: varchar('content_type', { length: 100 }).notNull(),
+  fileName: varchar('file_name', { length: 255 }).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true })
     .defaultNow()
     .notNull(),
@@ -157,6 +190,22 @@ export const outboxMessages = notificationSchema.table('outbox_messages', {
     .defaultNow()
     .notNull(),
 });
+
+export const emailDeliveries = notificationSchema.table(
+  'email_deliveries',
+  {
+    id: serial('id').primaryKey(),
+    messageId: varchar('message_id', { length: 64 }).notNull(),
+    recipient: varchar('recipient', { length: 255 }).notNull(),
+    template: varchar('template', { length: 80 }).notNull(),
+    status: varchar('status', { length: 30 }).notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [unique().on(table.messageId, table.recipient)],
+);
 
 export const auditEvents = auditSchema.table('audit_events', {
   id: serial('id').primaryKey(),

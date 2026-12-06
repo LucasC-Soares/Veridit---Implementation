@@ -8,6 +8,34 @@
       "when": 1794452947658,
       "tag": "0000_broad_harrier",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796777070877,
+      "tag": "0001_payment_methods_and_order_states",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796780121461,
+      "tag": "0002_email_deliveries",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796782413699,
+      "tag": "0003_content_records_persistence",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796783147898,
+      "tag": "0004_evidence_artifacts_storage",
+      "breakpoints": true
     }
   ]
 }
